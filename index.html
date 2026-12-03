@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="足跡">
+<title>足跡</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+/* VOICE: quiet night-sky map journal. IDEA: a lit-up atlas of where I've been.
+   PICTURE: the map itself, full width. COLOUR/TYPE: palette chosen in settings, Noto Sans TC.
+   LAYOUT: phone app, four bottom tabs. */
+:root{--bg:#070b16;--fg:#e6f1ff;--sub:#8b9bb8;--acc:#22d3ee;--card:#0f1626;--line:#1c2840;--onacc:#070b16}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px/1.5 "Noto Sans TC",-apple-system,"PingFang TC",system-ui,sans-serif;overscroll-behavior:none}
+button,select,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+.page{flex:1;min-height:0;display:none;flex-direction:column}
+.page.on{display:flex}
+.scrollp{overflow-y:auto;-webkit-overflow-scrolling:touch}
+h1{margin:0;font-size:22px;font-weight:700}
+h2{margin:0;font-size:13px;font-weight:600;color:var(--sub)}
+.hd{padding:18px 20px 10px;display:flex;flex-direction:column;gap:12px}
+.row{display:flex;align-items:center;gap:10px}
+.sp{justify-content:space-between}
+.sub{color:var(--sub);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.btn{height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--acc);background:none;color:var(--acc);font-size:15px;cursor:pointer}
+.btn.pri{background:var(--acc);color:var(--onacc);font-weight:600;border:0}
+.chip{height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;font-size:13px;cursor:pointer}
+.chip.on{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.num{display:flex;flex-direction:column;gap:2px}.num b{font-size:30px;line-height:1.1}.num span{font-size:12px;color:var(--sub)}
+.badges{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.badge{flex:none;display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;cursor:pointer}
+.flag{width:24px;height:18px;border-radius:3px;box-shadow:0 0 0 1px var(--line);object-fit:cover;flex:none}
+nav.tabs{display:flex;border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{flex:1;height:54px;background:none;border:0;color:var(--sub);font-size:13px;cursor:pointer}
+nav.tabs button.on{color:var(--acc);font-weight:600}
+.back{display:inline-flex;align-items:center;gap:4px;min-height:40px;background:none;border:0;color:var(--acc);font-size:14px;padding:0;cursor:pointer}
+.thumbs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.ph{flex:none;width:64px;height:64px;border-radius:10px;background:var(--line);object-fit:cover;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:11px}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.empty{padding:28px 20px;color:var(--sub);text-align:center;line-height:1.7}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:14px;z-index:50;display:none;max-width:90vw}
+</style>
+<div id="app">
+<div id="loading" class="empty" style="margin:auto">正在載入地圖資料…<br><span id="loadpct"></span></div>
+
+<!-- MAP PAGE -->
+<style>
+#mapwrap{position:relative;flex:1;min-height:0;touch-action:none}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block}
+.crumb{position:absolute;top:10px;left:12px;font-size:12px;background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+.hint{position:absolute;bottom:10px;left:0;right:0;text-align:center;font-size:12px;color:var(--sub);pointer-events:none}
+.zoomb{position:absolute;right:10px;bottom:34px;display:flex;flex-direction:column;gap:6px}
+.zoomb button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 88%,transparent);font-size:20px;cursor:pointer}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:70%;overflow-y:auto;background:var(--card);border-top:1px solid var(--line);border-radius:20px 20px 0 0;padding:10px 20px 20px;display:none;flex-direction:column;gap:14px;z-index:5}
+.sheet.on{display:flex}
+.grab{align-self:center;width:40px;height:4px;border-radius:2px;background:var(--line)}
+.rlist{display:flex;flex-direction:column;gap:8px;padding:12px 16px 4px;max-height:28vh;overflow-y:auto}
+.ritem{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);cursor:pointer;min-height:44px}
+</style>
+<section class="page" id="p-map">
+ <div class="hd" id="maphead"></div>
+ <div id="mapwrap">
+  <canvas id="map"></canvas>
+  <button type="button" class="crumb" id="crumb" aria-label="回到預設畫面" style="cursor:pointer"></button>
+  <div class="zoomb"><button type="button" id="zin" aria-label="放大">+</button><button type="button" id="zout" aria-label="縮小">−</button></div>
+  <span class="hint" id="hint"></span>
+  <div class="sheet" id="sheet"></div>
+ </div>
+ <div class="rlist" id="rlist"></div>
+</section>
+
+<!-- TRIPS -->
+<section class="page" id="p-trips">
+ <div class="hd"><h1 id="tripsTitle">旅程</h1></div>
+ <div class="scrollp" id="trips" style="flex:1;padding:0 16px 20px;display:flex;flex-direction:column;gap:10px"></div>
+</section>
+
+<!-- REVIEW -->
+<style>.hl{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.hl .v{text-align:right}</style>
+<section class="page" id="p-review">
+ <div class="hd"><h1>回顧</h1>
+  <div class="row"><label for="yr" class="sub">年度</label><select id="yr" style="height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:15px"></select></div>
+ </div>
+ <div class="scrollp" id="review" style="flex:1;padding:0 16px 20px;display:flex;flex-direction:column;gap:14px"></div>
+</section>
+
+<!-- SETTINGS -->
+<style>
+.grp{display:flex;flex-direction:column;gap:8px}.grp>div{padding:14px;display:flex;flex-direction:column;gap:12px}
+.seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--bg)}
+.seg button{flex:1;height:36px;border-radius:9px;border:0;background:transparent;font-size:13px;cursor:pointer}
+.seg button.on{background:var(--acc);color:var(--onacc);font-weight:600}
+.sw{display:flex;flex-direction:column;align-items:center;gap:6px;width:58px;background:none;border:0;padding:0;cursor:pointer}
+.sw span:first-child{width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1px var(--line)}
+.sw.on span:first-child{box-shadow:0 0 0 2px var(--acc)}
+.sw i{width:16px;height:16px;border-radius:8px}
+.sw small{font-size:11px}
+.tg{width:50px;height:30px;border-radius:15px;border:0;padding:0;background:var(--line);position:relative;cursor:pointer;flex:none}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:12px;background:#fff;transition:left .15s}
+.tg[aria-checked=true]{background:var(--acc)}.tg[aria-checked=true]::after{left:23px}
+select.s{height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:15px;flex:1}
+</style>
+<section class="page" id="p-set">
+ <div class="hd"><h1>設定</h1></div>
+ <div class="scrollp" id="settings" style="flex:1;padding:0 16px 24px;display:flex;flex-direction:column;gap:18px"></div>
+</section>
+
+<nav class="tabs" id="tabs" style="display:none">
+ <button type="button" data-p="map" class="on">地圖</button><button type="button" data-p="trips">旅程</button><button type="button" data-p="review">回顧</button><button type="button" data-p="set">設定</button>
+</nav>
+</div>
+
+<!-- REPLAY OVERLAY -->
+<style>
+#replay{position:fixed;inset:0;background:var(--bg);z-index:40;display:none}
+#replay.on{display:block}
+#rcv{position:absolute;inset:0;width:100%;height:100%}
+#rtop{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:16px;right:16px;display:flex;justify-content:space-between;align-items:center}
+#rcard{position:absolute;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 20px);padding:16px;border-radius:16px;background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.rb{width:44px;height:44px;border:0;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pill{font-size:14px;font-weight:600;background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid var(--line);border-radius:999px;padding:8px 14px}
+</style>
+<div id="replay">
+ <canvas id="rcv"></canvas>
+ <div id="rtop"><button type="button" class="rb pill" id="rclose" aria-label="關閉重播" style="width:44px;padding:0">✕</button><span class="pill" id="rtitle"></span><span style="width:44px"></span></div>
+ <div id="rcard">
+  <div class="row sp" style="align-items:baseline"><b id="rplace" style="font-size:18px"></b><span class="sub" id="rdate"></span></div>
+  <div><div class="bar" style="height:4px"><i id="rprog" style="width:0"></i></div><div class="row sp sub" style="font-size:12px;margin-top:6px"><span id="rcount"></span><span id="rnew"></span></div></div>
+  <div class="row" style="justify-content:center;gap:20px">
+   <button type="button" class="rb" id="rprev" aria-label="上一趟"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+   <button type="button" class="rb" id="rplay" aria-label="暫停" style="width:56px;height:56px;border-radius:28px;background:var(--acc);color:var(--onacc)"></button>
+   <button type="button" class="rb" id="rnext" aria-label="下一趟"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+   <button type="button" class="chip" id="rspeed">1x</button>
+  </div>
+ </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div id="dlg" style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:60;display:none;align-items:center;justify-content:center;padding:24px">
+ <div class="card" style="padding:20px;max-width:340px;width:100%;display:flex;flex-direction:column;gap:16px">
+  <div id="dlgmsg"></div>
+  <div class="row" style="justify-content:flex-end"><button type="button" class="btn" id="dlgno">取消</button><button type="button" class="btn pri" id="dlgyes">確定</button></div>
+ </div>
+</div>
+<input type="file" id="file" accept=".txt,text/plain" multiple hidden>
+
+<script src="d3.min.js"></script>
+<script src="topojson-client.min.js"></script>
+<script>
+{
+// ---------- constants ----------
+const PAL = [
+ {id:'neon',n:'霓虹青',dark:1,bg:'#070b16',land:'#121a2b',border:'#26344f',lit:'#22d3ee',fg:'#e6f1ff',sub:'#8b9bb8',card:'#0f1626',line:'#1c2840',grat:'#141e33'},
+ {id:'amber',n:'夜光琥珀',dark:1,bg:'#000000',land:'#0e0e12',border:'#24242c',lit:'#ffb547',fg:'#f5efe6',sub:'#a39e96',card:'#111113',line:'#222226',grat:'#141418'},
+ {id:'navy',n:'深藍航海',dark:1,bg:'#0c1a2a',land:'#122a40',border:'#2f5677',lit:'#f4a259',fg:'#e7eef6',sub:'#93a9c0',card:'#11253a',line:'#1f3a55',grat:'#173049'},
+ {id:'mono',n:'黑白',dark:1,bg:'#0a0a0a',land:'#161616',border:'#3a3a3a',lit:'#f2f2f2',fg:'#f2f2f2',sub:'#9a9a9a',card:'#141414',line:'#262626',grat:'#1a1a1a'},
+ {id:'violet',n:'紫色',dark:1,bg:'#0b0d14',land:'#171a28',border:'#2c3046',lit:'#c4b5fd',fg:'#ece9ff',sub:'#9a98b3',card:'#141725',line:'#232739',grat:'#161928'},
+ {id:'paper',n:'米白紙張',dark:0,bg:'#f6f1e7',land:'#e6dccb',border:'#c9bba3',lit:'#c0562f',fg:'#2a221a',sub:'#6f6458',card:'#fffaf1',line:'#e2d6c2',grat:'#e9e1d2'},
+ {id:'mist',n:'淺灰藍',dark:0,bg:'#e8eef4',land:'#d3dde8',border:'#b3c2d2',lit:'#2f6fb0',fg:'#17222e',sub:'#55657a',card:'#f6f9fc',line:'#d2dce6',grat:'#dbe3ec'},
+ {id:'indigo',n:'白底靛藍',dark:0,bg:'#ffffff',land:'#eceef3',border:'#c9cedb',lit:'#2b3a8c',fg:'#141a33',sub:'#5b6280',card:'#f7f8fb',line:'#e3e6ee',grat:'#f0f1f5'},
+ {id:'parch',n:'羊皮紙',dark:0,bg:'#efe3c8',land:'#e2d1aa',border:'#b89d6a',lit:'#8a3b1f',fg:'#2e2214',sub:'#6b5a40',card:'#f6ecd6',line:'#dccaa3',grat:'#e5d6b4'}];
+const STYLES=[['fill','色塊'],['glow','發光'],['dots','點陣'],['line','線稿'],['scratch','刮刮樂']];
+const STATS=[['big3','三個大數字'],['sentence','一句話'],['bignum','單一大數字'],['line','一行小字']];
+const OPENS=[['world','全球'],['eastasia','東亞'],['TWN','台灣'],['last','上次停留'],['country','指定國家']];
+const CN_FIX={TWN:'台灣',CHN:'中國',KOR:'南韓',PRK:'北韓',USA:'美國',GBR:'英國',HKG:'香港',MAC:'澳門'};
+const UNIT={TWN:'鄉鎮市區',JPN:'都道府縣',USA:'州',CHN:'省級行政區',KOR:'道與廣域市'};
+const SHUANG=new Set(['63000','65000']); // 台北市、新北市
+const DEF={form:'flat',open:'eastasia',openCountry:'JPN',style:'glow',grat:false,pal:'neon',stat:'big3',badges:true,home:'TW:65000130',lastView:null};
+const WD='日一二三四五六';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S={...DEF}, photos=[], thumbs={}, G={};
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
+function ask(msg){return new Promise(r=>{$('#dlgmsg').textContent=msg;$('#dlg').style.display='flex';$('#dlgyes').onclick=()=>{$('#dlg').style.display='none';r(true)};$('#dlgno').onclick=()=>{$('#dlg').style.display='none';r(false)}})}
+
+// ---------- storage (IndexedDB, falls back to memory) ----------
+let db=null;
+function idb(){return new Promise(res=>{try{const q=indexedDB.open('footprint',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>{db=q.result;res()};q.onerror=()=>res()}catch(e){res()}})}
+function iget(k){return new Promise(res=>{if(!db)return res(undefined);try{const r=db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(undefined)}catch(e){res(undefined)}})}
+function iset(k,v){return new Promise(res=>{if(!db)return res();try{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>res();t.onerror=()=>res()}catch(e){res()}})}
+const saveS=()=>iset('settings',S);
+
+// ---------- geo data ----------
+async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(u);return r.json()}
+async function loadGeo(){
+ let done=0;const tick=()=>{$('#loadpct').textContent=`${++done} / 3`};
+ const [a0,a1,tw]=await Promise.all([getJSON('adm0.topo.json').then(x=>(tick(),x)),getJSON('adm1.topo.json').then(x=>(tick(),x)),getJSON('tw.topo.json').then(x=>(tick(),x))]);
+ G.countries=topojson.feature(a0,a0.objects.adm0).features;
+ G.countries.forEach(f=>{const p=f.properties;p.n=CN_FIX[p.a3]||p.n||p.e;f.bb=d3.geoBounds(f)});
+ G.byA3={};G.countries.forEach(f=>G.byA3[f.properties.a3]=f);
+ G.land=topojson.merge(a0,a0.objects.adm0.geometries);
+ G.adm1=topojson.feature(a1,a1.objects.adm1).features;
+ G.towns=topojson.feature(tw,tw.objects.towns).features;
+ G.counties=topojson.feature(tw,tw.objects.counties).features;
+ G.reg={};G.regByCountry={};
+ for(const f of G.adm1){const p=f.properties;const id='A:'+p.id;f.rid=id;G.reg[id]={id,a3:p.a3,name:p.n||p.e,f};(G.regByCountry[p.a3]??=[]).push(id)}
+ for(const f of G.towns){const p=f.properties;const id='TW:'+p.TOWNCODE;f.rid=id;G.reg[id]={id,a3:'TWN',name:p.COUNTYNAME+' '+p.TOWNNAME,short:p.TOWNNAME,county:p.COUNTYCODE,f};(G.regByCountry.TWN??=[]).push(id)}
+ for(const f of [...G.adm1,...G.towns]){f.bb=d3.geoBounds(f)}
+ // grid index for point lookup
+ G.grid={};const key=(x,y)=>Math.floor(x/2)+','+Math.floor(y/2);
+ for(const f of [...G.towns,...G.adm1]){let [[x0,y0],[x1,y1]]=f.bb;if(x1<x0)x1+=360;for(let x=Math.floor(x0/2)*2;x<=x1;x+=2)for(let y=Math.floor(y0/2)*2;y<=y1;y+=2){const xx=x>180?x-360:x;(G.grid[key(xx,y)]??=[]).push(f)}}
+ G.key=key;
+}
+function locate(lon,lat){
+ const c=G.grid[G.key(lon,lat)]||[];const p=[lon,lat];
+ const inb=f=>{const [[x0,y0],[x1,y1]]=f.bb;return lat>=y0&&lat<=y1&&(x0<=x1?lon>=x0&&lon<=x1:lon>=x0||lon<=x1)};
+ for(const f of c){if(f.rid.startsWith('TW:')&&inb(f)&&d3.geoContains(f,p))return f.rid}
+ for(const f of c){if(!f.rid.startsWith('TW:')&&inb(f)&&d3.geoContains(f,p))return f.rid}
+ // near a simplified coastline: nearest candidate within ~15 km
+ const near=[];for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)(G.grid[G.key(lon+dx*2,lat+dy*2)]||[]).forEach(f=>near.push(f));
+ let b2=null,d2=Infinity;for(const f of near){const [[x0,y0],[x1,y1]]=f.bb;if(lon>=x0-0.12&&lon<=x1+0.12&&lat>=y0-0.12&&lat<=y1+0.12){const d=d3.geoDistance(p,d3.geoCentroid(f));if(d<d2){d2=d;b2=f.rid}}}
+ return b2;
+}
+const countryOfRegion=rid=>G.reg[rid]?.a3;
+const regName=rid=>G.reg[rid]?.name||'未知地區';
+const cName=a3=>G.byA3[a3]?.properties.n||a3;
+
+// ---------- derived data ----------
+let D={};
+function dayNum(k){const [y,m,d]=k.split('-').map(Number);return Date.UTC(y,m-1,d)/864e5}
+function fmtDay(k,withY){const [y,m,d]=k.split('-').map(Number);const w=WD[new Date(Date.UTC(y,m-1,d)).getUTCDay()];return `${withY?y+'/':''}${m}/${d}（${w}）`}
+function rangeTxt(t){const a=t.start.split('-').map(Number),b=t.end.split('-').map(Number);if(t.start===t.end)return `${a[0]}/${a[1]}/${a[2]}`;return `${a[0]}/${a[1]}/${a[2]} – ${a[0]===b[0]?'':b[0]+'/'}${b[1]}/${b[2]}`}
+function derive(){
+ const home=S.home, hc=G.reg[home];
+ const visited=new Map(); // rid -> {first,dates:Set}
+ const lit=new Set([home]);
+ for(const p of photos){if(!p.r)continue;lit.add(p.r);const v=visited.get(p.r)||{first:p.t,dates:new Set()};if(p.t<v.first)v.first=p.t;v.dates.add(p.t.slice(0,10));visited.set(p.r,v)}
+ const isLocal=rid=>{const r=G.reg[rid];return !r||rid===home||(r.a3==='TWN'&&SHUANG.has(r.county))};
+ const away=photos.filter(p=>p.r&&!isLocal(p.r)).sort((a,b)=>a.t<b.t?-1:1);
+ const byDay=new Map();for(const p of away){const k=p.t.slice(0,10);(byDay.get(k)||byDay.set(k,[]).get(k)).push(p)}
+ const days=[...byDay.keys()].sort();const trips=[];
+ for(const k of days){const last=trips[trips.length-1];if(last&&dayNum(k)-dayNum(last.end)===1){last.end=k;last.dayKeys.push(k)}else trips.push({start:k,end:k,dayKeys:[k]})}
+ for(const t of trips){t.days=dayNum(t.end)-dayNum(t.start)+1;t.regions=[];t.byDay={};const per=t.days<=3?2:1;t.picks=[];
+  for(const k of t.dayKeys){const ps=byDay.get(k);t.byDay[k]=ps;for(const p of ps)if(!t.regions.includes(p.r))t.regions.push(p.r);
+   const pick=[ps[0]];if(per===2&&ps.length>1){const other=[...ps].reverse().find(p=>p.r!==ps[0].r&&p.t!==ps[0].t)||ps[ps.length-1];if(other!==ps[0])pick.push(other)}
+   if(per===1&&ps.length>2)pick[0]=ps[Math.floor(ps.length/2)];
+   t.picks.push(...pick);t['pk_'+k]=pick}
+  t.countries=[...new Set(t.regions.map(countryOfRegion))];t.id=t.start}
+ trips.reverse();
+ const tripsOf=new Map();for(const t of trips)for(const r of t.regions)(tripsOf.get(r)||tripsOf.set(r,[]).get(r)).push(t);
+ const countries=new Map();for(const rid of lit){const a=countryOfRegion(rid);if(!a)continue;const v=visited.get(rid);const f=v?v.first:'9999';const c=countries.get(a);if(!c||f<c)countries.set(a,f)}
+ D={lit,visited,trips,tripsOf,countries,isLocal,homeC:hc?d3.geoCentroid(hc.f):[121.45,24.96]};
+}
+
+// ---------- theme ----------
+function applyPal(){const p=PAL.find(x=>x.id===S.pal)||PAL[0];G.pal=p;const r=document.documentElement.style;
+ r.setProperty('--bg',p.bg);r.setProperty('--fg',p.fg);r.setProperty('--sub',p.sub);r.setProperty('--acc',p.lit);r.setProperty('--card',p.card);r.setProperty('--line',p.line);r.setProperty('--onacc',p.dark?p.bg:'#ffffff');
+ document.querySelector('meta[name=theme-color]')?.remove();const m=document.createElement('meta');m.name='theme-color';m.content=p.bg;document.head.appendChild(m)}
+
+// ---------- flags ----------
+let FLAGS=null;
+async function loadFlags(){if(FLAGS)return;try{FLAGS=await getJSON('flags.json')}catch(e){FLAGS={}}}
+function flagImg(a3){const iso=(G.byA3[a3]?.properties.iso2||'').toLowerCase();const s=FLAGS&&FLAGS[iso];return s?`<img class="flag" alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(s)}">`:`<span class="flag" style="display:inline-block;background:var(--line)"></span>`}
+
+// ---------- map drawing ----------
+const cv=$('#map');const ctx=cv.getContext('2d');
+let V={level:'world',a3:null,county:null,k:1,x:0,y:0,rot:[-128,-25],gscale:1};
+let W=0,H=0,DPR=1,proj=null,pathG=null;
+function size(c,cx){const r=c.getBoundingClientRect();DPR=Math.min(window.devicePixelRatio||1,3);c.width=Math.round(r.width*DPR);c.height=Math.round(r.height*DPR);return [r.width,r.height]}
+function featuresInView(){
+ if(V.level==='world')return null;
+ if(V.level==='country'){if(V.a3==='TWN')return {type:'FeatureCollection',features:G.counties};return {type:'FeatureCollection',features:(G.regByCountry[V.a3]||[]).map(id=>G.reg[id].f).concat(G.byA3[V.a3]?[G.byA3[V.a3]]:[])}}
+ return {type:'FeatureCollection',features:G.towns.filter(t=>t.properties.COUNTYCODE===V.county)};
+}
+function makeProj(){
+ if(V.level==='world'&&S.form==='globe'){const s=Math.min(W,H)/2-16;return d3.geoOrthographic().rotate(V.rot).scale(s*V.gscale).translate([W/2,H/2]).clipAngle(90)}
+ if(V.level==='world')return d3.geoNaturalEarth1().rotate([-150,0]).fitExtent([[8,8],[W-8,H-8]],{type:'Sphere'});
+ const fc=featuresInView();let c=d3.geoCentroid(fc);if(V.level==='country'&&G.byA3[V.a3])c=d3.geoCentroid(G.byA3[V.a3]);
+ return d3.geoMercator().rotate([-c[0],0]).fitExtent([[16,16],[W-16,H-16]],fc);
+}
+function pattern(color,r,step){const c=document.createElement('canvas');c.width=c.height=step*DPR;const x=c.getContext('2d');x.fillStyle=color;x.beginPath();x.arc(step*DPR/2,step*DPR/2,r*DPR,0,7);x.fill();const p=ctx.createPattern(c,'repeat');return p}
+function draw(){
+ if(!proj)return;const P=G.pal,st=S.style,k=V.level==='world'&&S.form!=='globe'?V.k:(V.level==='world'?1:V.k);
+ ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=P.bg;ctx.fillRect(0,0,cv.width,cv.height);
+ const globe=V.level==='world'&&S.form==='globe';
+ ctx.setTransform(DPR*k,0,0,DPR*k,DPR*V.x,DPR*V.y);
+ const g=d3.geoPath(proj,ctx);const lw=1/k;
+ const fillPath=(geo,style)=>{ctx.beginPath();g(geo);ctx.fillStyle=style;ctx.fill()};
+ const strokePath=(geo,col,w)=>{ctx.beginPath();g(geo);ctx.strokeStyle=col;ctx.lineWidth=w*lw;ctx.stroke()};
+ if(globe){const r=proj.scale();ctx.save();ctx.shadowColor=P.lit;ctx.shadowBlur=24*DPR;fillPath({type:'Sphere'},P.dark?P.land:P.card);ctx.restore();fillPath({type:'Sphere'},P.dark?'#0b1426':P.card)}
+ if(S.grat||globe)strokePath(d3.geoGraticule().step(globe?[15,15]:[10,10])(),P.grat,globe?0.6:0.5);
+ // land
+ let landFill=P.land;
+ if(st==='scratch'){const gr=ctx.createLinearGradient(0,0,W,H);(P.dark?['#7a5a24','#d9b25f','#f3dc95','#8c6a2b']:['#9aa1aa','#d7dce2','#f4f6f8','#a7aeb7']).forEach((c,i)=>gr.addColorStop(i/3,c));landFill=gr}
+ if(st==='dots')landFill=pattern(P.border,1.2/1,6);
+ const ctxCountry=V.level!=='world'?G.byA3[V.level==='country'?V.a3:'TWN']:null;
+ if(st!=='line')fillPath(G.land,V.level==='world'?landFill:(P.dark?P.land:P.land));
+ if(V.level!=='world'){ // context: dim other land, highlight the country
+  if(st==='line')strokePath(G.land,P.border,0.6);
+  ctx.save();ctx.globalAlpha=P.dark?.55:.7;fillPath(G.land,P.bg);ctx.restore();
+  if(ctxCountry&&st!=='line')fillPath(ctxCountry,landFill);
+ } else if(st==='line')strokePath(G.land,P.border,0.7);
+ // borders
+ if(V.level==='world')strokePath({type:'FeatureCollection',features:G.countries},P.border,0.4);
+ const sub=featuresInView();if(sub)strokePath(sub,P.border,0.6);
+ // shaded visited countries / counties
+ const lit=[];
+ if(V.level==='world'){for(const [a3] of D.countries){const f=G.byA3[a3];if(!f)continue;const tot=(G.regByCountry[a3]||[]).length||1;const v=[...D.lit].filter(r=>countryOfRegion(r)===a3).length;lit.push([f,.25+.5*Math.min(1,v/tot)])}}
+ if(V.level==='country'&&V.a3==='TWN'){for(const c of G.counties){const code=c.properties.COUNTYCODE;const all=G.towns.filter(t=>t.properties.COUNTYCODE===code);const v=all.filter(t=>D.lit.has(t.rid)).length;if(v)lit.push([c,.25+.55*v/all.length])}}
+ const bright=[...D.lit].map(r=>G.reg[r]).filter(r=>r&&(V.level==='world'||(V.level==='country'?(V.a3!=='TWN'&&r.a3===V.a3):r.county===V.county))).map(r=>[r.f,1,r.id===S.home]);
+ if(V.level==='country'&&V.a3==='TWN')bright.push(...[...D.lit].map(r=>G.reg[r]).filter(r=>r&&r.a3==='TWN').map(r=>[r.f,1,r.id===S.home]));
+ const paint=(arr)=>{for(const [f,a,isHome] of arr){ctx.globalAlpha=a;if(st==='dots')fillPath(f,pattern(P.lit,1.9,6));else fillPath(f,isHome&&P.dark?'#ffffff':P.lit);ctx.globalAlpha=1}};
+ ctx.save();if(st==='glow'){ctx.shadowColor=P.dark?P.lit:'rgba(0,0,0,.28)';ctx.shadowBlur=(P.dark?14:6)*DPR}
+ paint(lit);paint(bright);ctx.restore();
+ if(st==='dots'){ctx.save();ctx.shadowColor=P.lit;ctx.shadowBlur=6*DPR;paint(bright);ctx.restore()}
+}
+function render(){[W,H]=size(cv);proj=makeProj();draw()}
+function fitTo(bounds){ // bounds [[lon,lat],[lon,lat]] in flat world view
+ const a=proj([bounds[0][0],bounds[1][1]]),b=proj([bounds[1][0],bounds[0][1]]);if(!a||!b)return;
+ const k=Math.min(12,0.9/Math.max((b[0]-a[0])/W,(b[1]-a[1])/H));V.k=k;V.x=W/2-k*(a[0]+b[0])/2;V.y=H/2-k*(a[1]+b[1])/2}
+function setView(level,opt={}){
+ V.level=level;V.a3=opt.a3||null;V.county=opt.county||null;V.k=1;V.x=0;V.y=0;$('#sheet').classList.remove('on');
+ if(level==='world'&&opt.ea&&S.form==='globe'){V.rot=[-128,-25];V.gscale=1}
+ mapHeader();regionList();
+ requestAnimationFrame(()=>{render();if(level==='world'&&S.form!=='globe'){if(opt.ea)fitTo([[100,8],[152,50]]);else{const b=d3.geoPath(proj).bounds({type:'Sphere'});const k=Math.min(2.4,Math.max(1,0.8*H/(b[1][1]-b[0][1])));const hp=proj(D.homeC);V.k=k;V.x=Math.min(0,Math.max(W-k*b[1][0],W/2-k*hp[0]));V.y=H/2-k*(b[0][1]+b[1][1])/2}draw()}});
+ V.ea=!!opt.ea;
+ S.lastView={level,a3:V.a3,county:V.county};saveS();
+}
+// gestures
+const ptrs=new Map();let gest=null;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);gest={moved:0,start:[e.offsetX,e.offsetY],k:V.k,x:V.x,y:V.y,rot:[...V.rot],gs:V.gscale,pts:[...ptrs.values()].map(p=>[...p])}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId)||!gest)return;ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);const ps=[...ptrs.values()];
+ const globe=V.level==='world'&&S.form==='globe';
+ if(ps.length===1){const dx=e.offsetX-gest.start[0],dy=e.offsetY-gest.start[1];gest.moved=Math.max(gest.moved,Math.hypot(dx,dy));
+  if(globe){const s=0.25/V.gscale;V.rot=[gest.rot[0]+dx*s,Math.max(-80,Math.min(80,gest.rot[1]-dy*s))];proj.rotate(V.rot)}else{V.x=gest.x+dx;V.y=gest.y+dy}draw()}
+ else if(ps.length===2&&gest.pts.length===2){gest.moved=99;const d0=Math.hypot(gest.pts[0][0]-gest.pts[1][0],gest.pts[0][1]-gest.pts[1][1]),d1=Math.hypot(ps[0][0]-ps[1][0],ps[0][1]-ps[1][1]);const f=d1/d0;
+  if(globe){V.gscale=Math.max(.6,Math.min(6,gest.gs*f));proj.scale((Math.min(W,H)/2-16)*V.gscale)}else{const c=[(gest.pts[0][0]+gest.pts[1][0])/2,(gest.pts[0][1]+gest.pts[1][1])/2];const k=Math.max(1,Math.min(40,gest.k*f));V.x=c[0]-(c[0]-gest.x)*k/gest.k;V.y=c[1]-(c[1]-gest.y)*k/gest.k;V.k=k}draw()}});
+const endP=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);if(gest&&ptrs.size===0&&gest.moved<8)tap(e.offsetX,e.offsetY);if(ptrs.size===0)gest=null;else gest={moved:99,start:[...ptrs.values()][0],k:V.k,x:V.x,y:V.y,rot:[...V.rot],gs:V.gscale,pts:[...ptrs.values()].map(p=>[...p])}};
+cv.addEventListener('pointerup',endP);cv.addEventListener('pointercancel',endP);
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomBy(e.deltaY<0?1.2:1/1.2,e.offsetX,e.offsetY)},{passive:false});
+function zoomBy(f,cx=W/2,cy=H/2){if(V.level==='world'&&S.form==='globe'){V.gscale=Math.max(.6,Math.min(6,V.gscale*f));proj.scale((Math.min(W,H)/2-16)*V.gscale)}else{const k=Math.max(1,Math.min(40,V.k*f));V.x=cx-(cx-V.x)*k/V.k;V.y=cy-(cy-V.y)*k/V.k;V.k=k}draw()}
+$('#crumb').onclick=()=>setView(V.level,{a3:V.a3,county:V.county,ea:V.ea});
+$('#zin').onclick=()=>zoomBy(1.6);$('#zout').onclick=()=>zoomBy(1/1.6);
+function tap(x,y){
+ const globe=V.level==='world'&&S.form==='globe';const k=globe?1:V.k;
+ if(globe&&Math.hypot(x-W/2,y-H/2)>proj.scale())return;
+ const ll=proj.invert([(x-(globe?0:V.x))/k,(y-(globe?0:V.y))/k]);if(!ll||isNaN(ll[0]))return;
+ if(V.level==='world'){const f=G.countries.find(c=>d3.geoContains(c,ll));if(f)setView('country',{a3:f.properties.a3});return}
+ if(V.level==='country'&&V.a3==='TWN'){const c=G.counties.find(c=>d3.geoContains(c,ll));if(c)setView('county',{county:c.properties.COUNTYCODE});return}
+ const pool=V.level==='country'?(G.regByCountry[V.a3]||[]).map(i=>G.reg[i]):G.towns.filter(t=>t.properties.COUNTYCODE===V.county).map(t=>G.reg[t.rid]);
+ const r=pool.find(r=>d3.geoContains(r.f,ll));if(r)openSheet(r.id);
+}
+
+// ---------- map header / lists ----------
+function statsHTML(){
+ const nC=D.countries.size,nR=D.lit.size,nT=D.trips.length;
+ if(S.stat==='sentence')return `<p style="margin:0;font-size:20px;line-height:1.45">你去過 <b style="color:var(--acc)">${nC}</b> 個國家，點亮了 <b style="color:var(--acc)">${nR}</b> 個地區</p>`;
+ if(S.stat==='bignum')return `<div class="row" style="align-items:baseline"><b style="font-size:44px;line-height:1;color:var(--acc)">${nR}</b><span class="sub" style="font-size:15px">個地區 · ${nC} 個國家 · ${nT} 趟旅程</span></div>`;
+ if(S.stat==='line')return `<p class="sub" style="margin:0;letter-spacing:.06em">${nC} 國家　·　${nR} 地區　·　${nT} 趟旅程</p>`;
+ return `<div class="row sp" style="padding:0 4px"><div class="num"><b style="color:var(--acc)">${nC}</b><span>個國家</span></div><div class="num"><b>${nR}</b><span>個地區</span></div><div class="num"><b>${nT}</b><span>趟旅程</span></div></div>`;
+}
+function mapHeader(){
+ const h=$('#maphead');
+ if(V.level==='world'){
+  const bs=[...D.countries.entries()].sort((a,b)=>a[1]<b[1]?1:-1).map(([a3])=>`<button type="button" class="badge" data-a3="${esc(a3)}">${flagImg(a3)}${esc(cName(a3))}</button>`).join('');
+  h.innerHTML=`<h1>足跡</h1>${statsHTML()}${S.badges&&bs?`<div class="badges">${bs}</div>`:''}`;
+  h.querySelectorAll('.badge').forEach(b=>b.onclick=()=>setView('country',{a3:b.dataset.a3}));
+  $('#crumb').textContent=S.form==='globe'?'地球':'世界';$('#hint').textContent=photos.length?'點國家可以放大':'還沒有資料：到「設定」匯入掃描檔';
+ } else if(V.level==='country'){
+  const ids=G.regByCountry[V.a3]||[];const v=ids.filter(i=>D.lit.has(i)).length;const tot=ids.length;
+  h.innerHTML=`<button type="button" class="back" id="bk">‹ 全球</button><div class="row">${flagImg(V.a3)}<h1>${esc(cName(V.a3))}</h1></div>${tot?`<div><div class="row sp sub"><span>${UNIT[V.a3]||'一級行政區'}</span><span>${v} / ${tot}</span></div><div class="bar" style="margin-top:6px"><i style="width:${Math.max(v?1.5:0,v/tot*100).toFixed(1)}%"></i></div></div>`:''}`;
+  $('#bk').onclick=()=>setView('world');$('#crumb').textContent=cName(V.a3);$('#hint').textContent=V.a3==='TWN'?'點縣市看鄉鎮市區':'點地區看詳細資料';
+ } else {
+  const cn=G.counties.find(c=>c.properties.COUNTYCODE===V.county)?.properties.COUNTYNAME||'';const all=G.towns.filter(t=>t.properties.COUNTYCODE===V.county);const v=all.filter(t=>D.lit.has(t.rid)).length;
+  h.innerHTML=`<button type="button" class="back" id="bk">‹ 台灣</button><h1>${esc(cn)}</h1><div><div class="row sp sub"><span>鄉鎮市區</span><span>${v} / ${all.length}</span></div><div class="bar" style="margin-top:6px"><i style="width:${(v/all.length*100).toFixed(1)}%"></i></div></div>`;
+  $('#bk').onclick=()=>setView('country',{a3:'TWN'});$('#crumb').textContent=cn;$('#hint').textContent='點地區看詳細資料';
+ }
+}
+function regionList(){
+ const el=$('#rlist');let ids=[];
+ if(V.level==='country')ids=V.a3==='TWN'?[]:[...D.lit].filter(r=>countryOfRegion(r)===V.a3);
+ if(V.level==='county')ids=[...D.lit].filter(r=>G.reg[r]?.county===V.county);
+ if(V.level==='country'&&V.a3==='TWN'){const cs=G.counties.map(c=>{const code=c.properties.COUNTYCODE;const all=G.towns.filter(t=>t.properties.COUNTYCODE===code);return [c.properties.COUNTYNAME,code,all.filter(t=>D.lit.has(t.rid)).length,all.length]}).filter(x=>x[2]).sort((a,b)=>b[2]/b[3]-a[2]/a[3]);
+  el.innerHTML=cs.map(([n,code,v,t])=>`<button type="button" class="ritem" data-c="${code}"><span>${esc(n)}</span><span class="sub">${v} / ${t}</span></button>`).join('');el.style.display=cs.length?'flex':'none';el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>setView('county',{county:b.dataset.c}));return}
+ el.style.display=ids.length?'flex':'none';
+ el.innerHTML=ids.map(id=>{const n=(D.tripsOf.get(id)||[]).length;return `<button type="button" class="ritem" data-r="${esc(id)}"><span>${esc(G.reg[id].short||G.reg[id].name)}${id===S.home?'（住家）':''}</span><span class="sub">${n?n+' 趟':(D.visited.get(id)?.dates.size||0)+' 天有拍照'}</span></button>`}).join('');
+ el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>openSheet(b.dataset.r));
+}
+function thumbHTML(p,big){const s=thumbs[p.t];const st=big?'width:calc(50% - 4px);height:128px':'';return s?`<img class="ph" style="${st}" alt="" src="data:image/jpeg;base64,${s}">`:`<span class="ph" style="${st}">未匯入</span>`}
+function openSheet(rid){
+ const v=D.visited.get(rid),ts=D.tripsOf.get(rid)||[];const r=G.reg[rid];
+ const first=v?v.first.slice(0,10):null;
+ $('#sheet').innerHTML=`<div class="grab"></div><div class="row sp" style="align-items:flex-start"><div><h1>${esc(r.short?r.name:r.name)}</h1><span class="sub">${esc(cName(r.a3))}${rid===S.home?' · 住家':''}</span></div><button type="button" class="rb" id="shx" aria-label="關閉">✕</button></div>
+ <div class="row" style="gap:28px"><div class="num"><b style="color:var(--acc)">${ts.length}</b><span>趟旅程</span></div><div class="num"><b>${v?v.dates.size:0}</b><span>天有拍照</span></div><div class="num"><b style="font-size:22px">${first?fmtDay(first,true):'—'}</b><span>第一次</span></div></div>
+ ${ts.map(t=>`<button type="button" class="card" data-t="${esc(t.id)}" style="padding:14px;display:flex;flex-direction:column;gap:10px;text-align:left;cursor:pointer"><div class="row sp"><b>${esc(rangeTxt(t))}</b><span class="sub">${t.days} 天</span></div><div class="thumbs">${t.picks.filter(p=>p.r===rid).map(p=>thumbHTML(p)).join('')||t.picks.slice(0,3).map(p=>thumbHTML(p)).join('')}</div></button>`).join('')}
+ ${!ts.length?`<p class="sub" style="margin:0">${D.isLocal(rid)?'雙北和住家附近的照片不算旅程，只會點亮地圖。':'沒有旅程紀錄。'}</p>`:''}`;
+ $('#sheet').classList.add('on');$('#shx').onclick=()=>$('#sheet').classList.remove('on');
+ $('#sheet').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{go('trips');tripDetail(b.dataset.t)});
+}
+
+// ---------- trips ----------
+function tripPlaces(t){const n=t.regions.map(r=>G.reg[r]?.name||'');return n.length>3?n.slice(0,3).join('、')+` 等 ${n.length} 處`:n.join('、')}
+function tripsPage(){
+ $('#tripsTitle').textContent='旅程';const el=$('#trips');
+ if(!D.trips.length){el.innerHTML=`<div class="empty">還沒有旅程。<br>匯入掃描檔後，住家和雙北以外、日期相連的拍照日會合併成一趟。</div>`;return}
+ const byY={};D.trips.forEach(t=>(byY[t.start.slice(0,4)]??=[]).push(t));
+ el.innerHTML=Object.keys(byY).sort().reverse().map(y=>`<h2 style="margin:6px 4px 0">${y} · ${byY[y].length} 趟</h2>`+byY[y].map(t=>`<button type="button" class="card" data-t="${esc(t.id)}" style="padding:14px;display:flex;flex-direction:column;gap:8px;text-align:left;cursor:pointer;width:100%"><div class="row sp" style="align-items:baseline;gap:12px"><b style="font-size:16px">${esc(tripPlaces(t))}</b><span class="sub" style="flex:none">${t.days} 天</span></div><span class="sub">${fmtDay(t.start,true)}${t.end!==t.start?' – '+fmtDay(t.end):''}</span><div class="thumbs">${t.picks.slice(0,5).map(p=>thumbHTML(p)).join('')}</div></button>`).join('')).join('');
+ el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>tripDetail(b.dataset.t));
+}
+function tripDetail(id){
+ const t=D.trips.find(x=>x.id===id);if(!t)return;const el=$('#trips');$('#tripsTitle').textContent='';
+ el.innerHTML=`<button type="button" class="back" id="tbk">‹ 旅程</button><h1 style="font-size:24px">${esc(tripPlaces(t))}</h1><div class="row sub">${t.countries.map(flagImg).join('')}<span>${esc(rangeTxt(t))} · ${t.days} 天</span></div>`+
+ t.dayKeys.map(k=>{const pk=t['pk_'+k];const places=[...new Set(t.byDay[k].map(p=>G.reg[p.r]?.name))].join('、');return `<div style="display:flex;flex-direction:column;gap:10px;margin-top:10px"><div class="row sp" style="align-items:baseline"><b>${fmtDay(k)}</b><span class="sub">${esc(places)}</span></div><div class="row" style="gap:8px;flex-wrap:wrap">${pk.map(p=>thumbHTML(p,1)).join('')}</div></div>`}).join('')+
+ (t.dayKeys.length<t.days?`<p class="sub">中間沒有拍照的日子不另外列出。</p>`:'');
+ $('#tbk').onclick=tripsPage;el.scrollTop=0;
+}
+
+// ---------- review ----------
+function years(){const ys=new Set(photos.map(p=>p.t.slice(0,4)));ys.add(String(new Date().getFullYear()));return [...ys].sort().reverse()}
+function reviewPage(){
+ const sel=$('#yr');const cur=sel.value||String(new Date().getFullYear());sel.innerHTML=years().map(y=>`<option value="${y}">${y} 年</option>`).join('')+`<option value="all">全部</option>`;sel.value=[...sel.options].some(o=>o.value===cur)?cur:String(new Date().getFullYear());
+ const y=sel.value,inY=t=>y==='all'||t.start.startsWith(y);
+ const ts=D.trips.filter(inY);const newR=[...D.visited.entries()].filter(([r,v])=>r!==S.home&&(y==='all'||v.first.startsWith(y))).length;const dAway=ts.reduce((s,t)=>s+t.days,0);
+ let far=null;for(const t of ts)for(const k of t.dayKeys)for(const p of t.byDay[k]){const d=d3.geoDistance(D.homeC,[p.lon,p.lat])*6371;if(!far||d>far.d)far={d,r:p.r}}
+ const longest=[...ts].sort((a,b)=>b.days-a.days)[0];
+ const cnt=new Map();ts.forEach(t=>t.regions.forEach(r=>cnt.set(r,(cnt.get(r)||0)+1)));const mx=Math.max(0,...cnt.values());const most=[...cnt].filter(x=>x[1]===mx).map(x=>G.reg[x[0]]?.short||G.reg[x[0]]?.name);
+ const hl=(l,v,s)=>`<div class="hl"><span class="sub">${l}</span><span class="v"><span style="display:block">${esc(v)}</span><span class="sub" style="font-size:12px">${esc(s)}</span></span></div>`;
+ $('#review').innerHTML=`<div class="card row sp" style="padding:16px 18px"><div class="num"><b style="color:var(--acc)">${ts.length}</b><span>趟旅程</span></div><div class="num"><b>${newR}</b><span>個新地區</span></div><div class="num"><b>${dAway}</b><span>天在外</span></div></div>
+ <button type="button" class="btn pri" id="rp" ${ts.length?'':'disabled'} style="height:52px">▶ 播放 ${y==='all'?'全部':y+' '}足跡</button>
+ <div>${far?hl('離家最遠',regName(far.r),`約 ${Math.round(far.d).toLocaleString()} 公里（直線）`):''}${longest?hl('最長的一趟',tripPlaces(longest),`${longest.days} 天 · ${rangeTxt(longest)}`):''}${mx?hl('最常去的地區',most.slice(0,3).join('、'),`${most.length>1?'各 ':''}${mx} 趟`):''}</div>
+ ${ts.length?'':`<div class="empty">這一年還沒有旅程。</div>`}<p class="sub" style="margin:0;font-size:12px">「新地區」不含住家；離家距離是從住家所在地區的中心點算的直線距離。</p>`;
+ const rp=$('#rp');if(rp)rp.onclick=()=>startReplay([...ts].reverse(),y==='all'?'全部足跡重播':y+' 足跡重播');
+}
+$('#yr').onchange=reviewPage;
+
+// ---------- replay ----------
+const rc=$('#rcv'),rx=rc.getContext('2d');let R=null;
+const PLAY='<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>',PAUSE='<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+function startReplay(list,title){R={list,i:0,t0:performance.now(),playing:true,speed:1,shown:new Set()};$('#rtitle').textContent=title;$('#replay').classList.add('on');$('#rplay').innerHTML=PAUSE;replayStep(0)}
+function replayStep(i){R.i=Math.max(0,Math.min(R.list.length-1,i));R.t0=performance.now();R.shown=new Set();for(let j=0;j<R.i;j++)R.list[j].regions.forEach(r=>R.shown.add(r));const t=R.list[R.i];
+ $('#rplace').textContent=tripPlaces(t);$('#rdate').textContent=rangeTxt(t);$('#rcount').textContent=`第 ${R.i+1} 趟 / 共 ${R.list.length} 趟`;$('#rprog').style.width=((R.i+1)/R.list.length*100)+'%';
+ const before=new Set();for(let j=0;j<R.i;j++)R.list[j].regions.forEach(r=>before.add(r));const all=new Set(before);t.regions.forEach(r=>all.add(r));$('#rnew').textContent=`累計點亮 ${all.size} 個地區`;
+ const [w,h]=size(rc);R.w=w;R.h=h;const fs=t.regions.map(r=>G.reg[r].f);R.proj=d3.geoMercator().rotate([-d3.geoCentroid({type:'FeatureCollection',features:fs})[0],0]).fitExtent([[40,90],[w-40,h-230]],{type:'FeatureCollection',features:fs});
+ if(R.proj.scale()>3000){const fc={type:'FeatureCollection',features:fs};R.proj.scale(3000);const pc=R.proj(d3.geoCentroid(fc)),tr=R.proj.translate();R.proj.translate([tr[0]+w/2-pc[0],tr[1]+(h-140)/2-pc[1]])}
+ requestAnimationFrame(replayFrame)}
+function replayFrame(){const now=performance.now();if(!R||!$('#replay').classList.contains('on'))return;const P=G.pal;const t=R.list[R.i];const g=d3.geoPath(R.proj,rx);
+ const el=(now-R.t0)*R.speed;const a=Math.min(1,el/1200);
+ rx.setTransform(DPR,0,0,DPR,0,0);rx.fillStyle=P.bg;rx.fillRect(0,0,R.w,R.h);
+ rx.beginPath();g(G.land);rx.fillStyle=P.land;rx.fill();rx.beginPath();g({type:'FeatureCollection',features:G.countries});rx.strokeStyle=P.border;rx.lineWidth=.6;rx.stroke();
+ const fill=(ids,al)=>{rx.save();rx.globalAlpha=al;rx.shadowColor=P.dark?P.lit:'rgba(0,0,0,.25)';rx.shadowBlur=(P.dark?14:6)*DPR;rx.beginPath();for(const r of ids)g(G.reg[r].f);rx.fillStyle=P.lit;rx.fill();rx.restore()};
+ fill([...R.shown],.55);fill(t.regions,a);
+ if(R.playing&&el>3200){if(R.i<R.list.length-1){replayStep(R.i+1);return}R.playing=false;$('#rplay').innerHTML=PLAY;$('#rplay').setAttribute('aria-label','播放')}
+ if(R.playing||a<1)requestAnimationFrame(replayFrame)}
+$('#rclose').onclick=()=>{$('#replay').classList.remove('on');R=null};
+$('#rprev').onclick=()=>replayStep(R.i-1);$('#rnext').onclick=()=>replayStep(R.i+1);
+$('#rplay').onclick=()=>{R.playing=!R.playing;if(R.playing&&R.i===R.list.length-1&&performance.now()-R.t0>3200/R.speed)replayStep(0);$('#rplay').innerHTML=R.playing?PAUSE:PLAY;$('#rplay').setAttribute('aria-label',R.playing?'暫停':'播放');R.t0=performance.now()-(R.playing?0:0);requestAnimationFrame(replayFrame)};
+$('#rspeed').onclick=()=>{const now=performance.now(),el=(now-R.t0)*R.speed;R.speed=R.speed===1?2:R.speed===2?4:1;R.t0=now-el/R.speed;$('#rspeed').textContent=R.speed+'x'};
+
+// ---------- settings ----------
+function settingsPage(){
+ const grp=(t,b)=>`<section class="grp"><h2 style="margin:0 4px">${t}</h2><div class="card">${b}</div></section>`;
+ const chips=(key,opts)=>`<div class="chips">${opts.map(([v,n])=>`<button type="button" class="chip ${S[key]===v?'on':''}" data-k="${key}" data-v="${v}">${n}</button>`).join('')}</div>`;
+ const tg=(key,label)=>`<div class="row sp"><span>${label}</span><button type="button" class="tg" role="switch" aria-label="${label}" aria-checked="${!!S[key]}" data-tg="${key}"></button></div>`;
+ const sw=p=>`<button type="button" class="sw ${S.pal===p.id?'on':''}" data-pal="${p.id}"><span style="background:${p.bg}"><i style="background:${p.lit}"></i></span><small>${p.n}</small></button>`;
+ const counties=[...G.counties].sort((a,b)=>a.properties.COUNTYCODE.localeCompare(b.properties.COUNTYCODE));const hc=G.reg[S.home]?.county;
+ const towns=G.towns.filter(t=>t.properties.COUNTYCODE===hc).sort((a,b)=>a.properties.TOWNCODE.localeCompare(b.properties.TOWNCODE));
+ const cs=[...G.countries].sort((a,b)=>a.properties.n.localeCompare(b.properties.n,'zh-Hant'));
+ const nT=Object.keys(thumbs).length,need=wantedThumbs().length,latest=photos.reduce((m,p)=>p.t>m?p.t:m,'');
+ $('#settings').innerHTML=
+ grp('地圖形式',`<div class="seg">${[['globe','地球儀'],['flat','平面地圖']].map(([v,n])=>`<button type="button" class="${S.form===v?'on':''}" data-k="form" data-v="${v}">${n}</button>`).join('')}</div>`)+
+ grp('打開時的畫面',chips('open',OPENS)+(S.open==='country'?`<select class="s" id="oc" aria-label="指定國家">${cs.map(c=>`<option value="${c.properties.a3}" ${c.properties.a3===S.openCountry?'selected':''}>${esc(c.properties.n)}</option>`).join('')}</select>`:''))+
+ grp('畫法',chips('style',STYLES)+tg('grat','顯示經緯線'))+
+ grp('配色',`<span class="sub" style="font-size:12px">深色</span><div class="chips" style="gap:6px">${PAL.filter(p=>p.dark).map(sw).join('')}</div><span class="sub" style="font-size:12px">淺色</span><div class="chips" style="gap:6px">${PAL.filter(p=>!p.dark).map(sw).join('')}</div>`)+
+ grp('首頁統計',chips('stat',STATS)+tg('badges','顯示國家徽章'))+
+ grp('我住的地方',`<div class="row"><select class="s" id="hcounty" aria-label="縣市">${counties.map(c=>`<option value="${c.properties.COUNTYCODE}" ${c.properties.COUNTYCODE===hc?'selected':''}>${esc(c.properties.COUNTYNAME)}</option>`).join('')}</select><select class="s" id="htown" aria-label="鄉鎮市區">${towns.map(t=>`<option value="${t.rid}" ${t.rid===S.home?'selected':''}>${esc(t.properties.TOWNNAME)}</option>`).join('')}</select></div><span class="sub" style="font-size:12px">住家固定點亮；住家和雙北的照片不算旅程。</span>`)+
+ grp('資料',`<div class="sub" style="line-height:1.7">照片 ${photos.length.toLocaleString()} 張（有定位 ${photos.filter(p=>p.r).length.toLocaleString()} 張）<br>縮圖 ${nT} 張，還需要 ${need} 張<br>最新一張照片：${latest?esc(latest.slice(0,16).replace('T',' ')):'—'}</div>
+  <button type="button" class="btn pri" id="imp">匯入掃描檔或縮圖檔</button>
+  <button type="button" class="btn" id="cp" ${need?'':'disabled'}>複製縮圖清單（${need} 張）</button>
+  <button type="button" class="btn" id="clr" style="border-color:var(--line);color:var(--sub)">清除所有資料</button>`);
+ const el=$('#settings');
+ el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{S[b.dataset.k]=b.dataset.v;saveS();settingsPage();onSettingsChanged(b.dataset.k)});
+ el.querySelectorAll('[data-tg]').forEach(b=>b.onclick=()=>{S[b.dataset.tg]=!S[b.dataset.tg];saveS();settingsPage();onSettingsChanged(b.dataset.tg)});
+ el.querySelectorAll('[data-pal]').forEach(b=>b.onclick=()=>{S.pal=b.dataset.pal;saveS();applyPal();settingsPage()});
+ $('#oc')&&($('#oc').onchange=e=>{S.openCountry=e.target.value;saveS()});
+ $('#hcounty').onchange=e=>{const t=G.towns.filter(t=>t.properties.COUNTYCODE===e.target.value).sort((a,b)=>a.properties.TOWNCODE.localeCompare(b.properties.TOWNCODE))[0];S.home=t.rid;saveS();derive();settingsPage()};
+ $('#htown').onchange=e=>{S.home=e.target.value;saveS();derive();settingsPage()};
+ $('#imp').onclick=()=>$('#file').click();
+ $('#cp').onclick=async()=>{const txt=wantedThumbs().join('\n');try{await navigator.clipboard.writeText(txt);toast(`已複製 ${wantedThumbs().length} 張的清單，到捷徑選「製作縮圖」`)}catch(e){toast('無法複製到剪貼簿')}};
+ $('#clr').onclick=async()=>{if(await ask('確定要清除所有照片資料和縮圖嗎？設定會保留。清除後要重新匯入。')){photos=[];thumbs={};await iset('photos',photos);await iset('thumbs',thumbs);derive();settingsPage();toast('已清除')}};
+}
+function onSettingsChanged(k){if(['form','style','grat'].includes(k)){V.level==='world'&&(V.k=1,V.x=0,V.y=0)}}
+function wantedThumbs(){const s=new Set();for(const t of D.trips)for(const p of t.picks)if(!thumbs[p.t])s.add(p.t);return [...s]}
+
+// ---------- import ----------
+$('#file').onchange=async e=>{
+ const files=[...e.target.files];e.target.value='';if(!files.length)return;toast('讀取中…');
+ let addP=0,addT=0,bad=0;const seen=new Set(photos.map(p=>p.t+'|'+p.lat+'|'+p.lon));
+ for(const f of files){const txt=await f.text();
+  for(const raw of txt.split(/\r?\n/)){const line=raw.trim();if(!line)continue;const a=line.split(',');const t=a[0];
+   if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(t)){bad++;continue}
+   const b64=a.find((x,i)=>i>0&&x.length>200);
+   if(b64){if(!thumbs[t])addT++;thumbs[t]=b64.trim()}
+   if(a.length>=3&&!(a.length===2)){const lat=parseFloat(a[1]),lon=parseFloat(a[2]);if(a[1]===''||isNaN(lat)||isNaN(lon)){const k=t+'||';if(!seen.has(k)){seen.add(k);photos.push({t,lat:null,lon:null,r:null});addP++}}else{const k=t+'|'+lat+'|'+lon;if(!seen.has(k)){seen.add(k);photos.push({t,lat,lon,r:locate(lon,lat)});addP++}}}
+  }}
+ await iset('photos',photos);await iset('thumbs',thumbs);derive();refreshAll();
+ toast(`新增照片 ${addP} 張、縮圖 ${addT} 張${bad?`，略過 ${bad} 行`:''}`);
+};
+
+// ---------- navigation ----------
+let curPage='map';
+function go(p){curPage=p;document.querySelectorAll('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
+ if(p==='map'){mapHeader();regionList();requestAnimationFrame(render)}if(p==='trips')tripsPage();if(p==='review')reviewPage();if(p==='set')settingsPage()}
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.p)};
+function refreshAll(){go(curPage)}
+window.addEventListener('resize',()=>{if(curPage==='map')render()});
+function openStart(){
+ const o=S.open;
+ if(o==='last'&&S.lastView){const l=S.lastView;setView(l.level,{a3:l.a3,county:l.county});return}
+ if(o==='TWN')return setView('country',{a3:'TWN'});
+ if(o==='country')return setView('country',{a3:S.openCountry});
+ setView('world',{ea:o==='eastasia'});
+}
+
+// ---------- boot ----------
+(async()=>{
+ if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+ try{await idb();const s=await iget('settings');if(s)S={...DEF,...s};photos=(await iget('photos'))||[];thumbs=(await iget('thumbs'))||{};
+  applyPal();await loadGeo();await loadFlags();
+  // re-locate photos if the map data was missing a region before
+  let changed=false;for(const p of photos)if(p.lat!=null&&!p.r){p.r=locate(p.lon,p.lat);if(p.r)changed=true}if(changed)iset('photos',photos);
+  derive();$('#loading').remove();$('#tabs').style.display='flex';go('map');openStart();
+ }catch(err){$('#loading').textContent='載入失敗：'+err.message}
+})();
+}
+</script>
+</body>
+</html>
