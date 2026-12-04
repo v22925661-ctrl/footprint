@@ -39,7 +39,8 @@ h2{margin:0;font-size:13px;font-weight:600;color:var(--sub)}
 .chip.on{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .num{display:flex;flex-direction:column;gap:2px}.num b{font-size:30px;line-height:1.1}.num span{font-size:12px;color:var(--sub)}
-.badges{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.badges{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;flex-shrink:0}
+#trips>*,#review>*,#settings>*{flex-shrink:0}
 .badge{flex:none;display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;cursor:pointer}
 .flag{width:24px;height:18px;border-radius:3px;box-shadow:0 0 0 1px var(--line);object-fit:cover;flex:none}
 nav.tabs{display:flex;border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
@@ -177,7 +178,7 @@ const STATS=[['big3','三個大數字'],['sentence','一句話'],['bignum','單�
 const OPENS=[['world','全球'],['eastasia','東亞'],['TWN','台灣'],['last','上次停留'],['country','指定國家']];
 const CN_FIX={TWN:'台灣',CHN:'中國',KOR:'南韓',PRK:'北韓',USA:'美國',GBR:'英國',HKG:'香港',MAC:'澳門'};
 const UNIT={TWN:'鄉鎮市區',JPN:'都道府縣',USA:'州',CHN:'省級行政區',KOR:'道與廣域市'};
-const DEF={form:'flat',open:'eastasia',openCountry:'JPN',style:'glow',grat:false,pal:'neon',stat:'big3',badges:true,home:'TW:65000130',circle:['TW:65000130'],tripNames:{},lastView:null};
+const DEF={form:'flat',open:'eastasia',openCountry:'JPN',style:'glow',grat:false,pal:'neon',stat:'big3',badges:true,home:'TW:65000130',circle:['TW:65000130'],tripNames:{},hiddenTrips:[],lastView:null};
 const WD='日一二三四五六';
 const $=s=>document.querySelector(s);
 const tk=t=>{const ms=Date.parse(t);return isNaN(ms)?t:String(ms)};
@@ -250,7 +251,7 @@ function derive(){
  const circ=new Set(S.circle||[]);const isLocal=rid=>{const r=G.reg[rid];return !r||rid===home||circ.has(rid)||(r.a3==='TWN'&&circ.has('C:'+r.county))};
  const away=photos.filter(p=>p.r&&!isLocal(p.r)).sort((a,b)=>a.t<b.t?-1:1);
  const byDay=new Map();for(const p of away){const k=p.t.slice(0,10);(byDay.get(k)||byDay.set(k,[]).get(k)).push(p)}
- const days=[...byDay.keys()].sort();const trips=[];
+ const days=[...byDay.keys()].sort();let trips=[];
  for(const k of days){const last=trips[trips.length-1];if(last&&dayNum(k)-dayNum(last.end)===1){last.end=k;last.dayKeys.push(k)}else trips.push({start:k,end:k,dayKeys:[k]})}
  for(const t of trips){t.days=dayNum(t.end)-dayNum(t.start)+1;t.regions=[];t.byDay={};const per=t.days<=3?2:1;t.picks=[];
   for(const k of t.dayKeys){const ps=byDay.get(k);t.byDay[k]=ps;for(const p of ps)if(!t.regions.includes(p.r))t.regions.push(p.r);
@@ -259,9 +260,10 @@ function derive(){
    t.picks.push(...pick);t['pk_'+k]=pick}
   t.countries=[...new Set(t.regions.map(countryOfRegion))];t.id=t.start}
  trips.reverse();
+ const hid=new Set(S.hiddenTrips||[]);const hiddenTrips=trips.filter(t=>hid.has(t.id));trips=trips.filter(t=>!hid.has(t.id));
  const tripsOf=new Map();for(const t of trips)for(const r of t.regions)(tripsOf.get(r)||tripsOf.set(r,[]).get(r)).push(t);
  const countries=new Map();for(const rid of lit){const a=countryOfRegion(rid);if(!a)continue;const v=visited.get(rid);const f=v?v.first:'9999';const c=countries.get(a);if(!c||f<c)countries.set(a,f)}
- D={lit,visited,trips,tripsOf,countries,isLocal,homeC:hc?d3.geoCentroid(hc.f):[121.45,24.96]};
+ D={lit,visited,trips,hiddenTrips,tripsOf,countries,isLocal,homeC:hc?d3.geoCentroid(hc.f):[121.45,24.96]};
 }
 
 // ---------- theme ----------
@@ -417,15 +419,18 @@ function tripPlaces(t){const n=t.regions.map(r=>G.reg[r]?.name||'');return n.len
 function tripsPage(){
  $('#tripsTitle').textContent='旅程';const el=$('#trips');
  if(!D.trips.length){el.innerHTML=`<div class="empty">還沒有旅程。<br>匯入掃描檔後，住家和生活圈以外、日期相連的拍照日會合併成一趟。</div>`;return}
- const F=tripsPage.f||(tripsPage.f={scope:'all',c:'',y:'',sort:'new'});
- const cc=new Map();D.trips.forEach(t=>t.countries.forEach(a=>cc.set(a,(cc.get(a)||0)+1)));
+ const F=tripsPage.f||(tripsPage.f={place:'all',y:'',min2:false,sort:'new'});
+ const cc=new Map();D.trips.forEach(t=>t.countries.filter(a=>a!=='TWN').forEach(a=>cc.set(a,(cc.get(a)||0)+1)));
  const ys=[...new Set(D.trips.map(t=>t.start.slice(0,4)))].sort().reverse();
- let L=D.trips.filter(t=>(F.scope==='all'||(F.scope==='dom'?t.countries.every(a=>a==='TWN'):t.countries.some(a=>a!=='TWN')))&&(!F.c||t.countries.includes(F.c))&&(!F.y||t.start.startsWith(F.y)));
+ const okPlace=t=>F.place==='all'||(F.place==='dom'?t.countries.every(a=>a==='TWN'):F.place==='abr'?t.countries.some(a=>a!=='TWN'):t.countries.includes(F.place));
+ let L=D.trips.filter(t=>okPlace(t)&&(!F.y||t.start.startsWith(F.y))&&(!F.min2||t.days>=2));
  if(F.sort==='old')L=[...L].reverse();if(F.sort==='days')L=[...L].sort((a,b)=>b.days-a.days||(a.start<b.start?1:-1));
- const sel=(id,lab,opts,v)=>`<select class="s" id="${id}" aria-label="${lab}" style="flex:1;min-width:0">${opts.map(([k,n])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
- const bar=`<div class="seg">${[['all','全部'],['dom','國內'],['abr','出國']].map(([k,n])=>`<button type="button" class="${F.scope===k?'on':''}" data-sc="${k}">${n}</button>`).join('')}</div>
- <div class="row" style="gap:8px">${sel('fc','國家',[['','全部國家'],...[...cc].sort((a,b)=>b[1]-a[1]).map(([a,n])=>[a,`${cName(a)}（${n}）`])],F.c)}${sel('fy','年份',[['','全部年份'],...ys.map(y=>[y,y+' 年'])],F.y)}${sel('fs','排序',[['new','新到舊'],['old','舊到新'],['days','天數長到短']],F.sort)}</div>
- <span class="sub">共 ${L.length} 趟</span>`;
+ const chip=(attr,v,label,on)=>`<button type="button" class="chip ${on?'on':''}" style="flex:none" ${attr}="${esc(v)}">${label}</button>`;
+ const SORTN={new:'新到舊',old:'舊到新',days:'天數長到短'};
+ const bar=`<div class="badges" role="group" aria-label="地點">${chip('data-fp','all','全部',F.place==='all')}${chip('data-fp','dom','國內',F.place==='dom')}${chip('data-fp','abr','出國',F.place==='abr')}${[...cc].sort((a,b)=>b[1]-a[1]).map(([a,n])=>chip('data-fp',a,`${esc(cName(a))} ${n}`,F.place===a)).join('')}</div>
+ <div class="badges" role="group" aria-label="年份">${chip('data-fy','','全部年份',!F.y)}${ys.map(y=>chip('data-fy',y,y,F.y===y)).join('')}</div>
+ <div class="row sp" style="position:relative"><span class="sub">共 ${L.length} 趟</span><div class="row" style="gap:8px">${chip('data-f2','1','2 天以上',F.min2)}<button type="button" class="chip" id="sortb" aria-haspopup="true" aria-expanded="false">排序：${SORTN[F.sort]} ▾</button></div>
+ <div id="sortm" class="card" style="display:none;position:absolute;right:0;top:42px;z-index:3;padding:6px;flex-direction:column;min-width:150px">${Object.entries(SORTN).map(([k,n])=>`<button type="button" data-so="${k}" style="height:44px;border:0;background:none;text-align:left;padding:0 12px;font-size:15px;cursor:pointer;color:${F.sort===k?'var(--acc)':'var(--fg)'}">${F.sort===k?'✓ ':''}${n}</button>`).join('')}</div></div>`;
  const lim=tripsPage.lim||40;const shown=L.slice(0,lim);
  const card=t=>`<button type="button" class="card" data-t="${esc(t.id)}" style="padding:14px;display:flex;flex-direction:column;gap:8px;text-align:left;cursor:pointer;width:100%"><div class="row sp" style="align-items:baseline;gap:12px"><b style="font-size:16px">${esc(tripTitle(t))}</b><span class="sub" style="flex:none">${t.days} 天</span></div><span class="sub">${fmtDay(t.start,true)}${t.end!==t.start?' – '+fmtDay(t.end):''}${S.tripNames?.[t.id]?' · '+esc(tripPlaces(t)):''}</span><div class="thumbs">${t.picks.slice(0,5).map(p=>thumbHTML(p)).join('')}</div></button>`;
  let body='';
@@ -434,8 +439,12 @@ function tripsPage(){
  el.innerHTML=bar+(L.length?body:`<div class="empty">沒有符合條件的旅程。</div>`)+(L.length>lim?`<button type="button" class="btn" id="more">顯示更多（還有 ${L.length-lim} 趟）</button>`:'');
  hydrate(el);const mo=$('#more');if(mo)mo.onclick=()=>{tripsPage.lim=lim+40;const y=el.scrollTop;tripsPage();el.scrollTop=y};
  const upd=()=>{tripsPage.lim=40;tripsPage()};
- el.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{F.scope=b.dataset.sc;upd()});
- $('#fc').onchange=e=>{F.c=e.target.value;upd()};$('#fy').onchange=e=>{F.y=e.target.value;upd()};$('#fs').onchange=e=>{F.sort=e.target.value;upd()};
+ el.querySelectorAll('[data-fp]').forEach(b=>b.onclick=()=>{F.place=b.dataset.fp;upd()});
+ el.querySelectorAll('[data-fy]').forEach(b=>b.onclick=()=>{F.y=b.dataset.fy;upd()});
+ el.querySelectorAll('[data-f2]').forEach(b=>b.onclick=()=>{F.min2=!F.min2;upd()});
+ $('#sortb').onclick=()=>{const m=$('#sortm');const o=m.style.display==='none';m.style.display=o?'flex':'none';$('#sortb').setAttribute('aria-expanded',o)};
+ el.querySelectorAll('[data-so]').forEach(b=>b.onclick=()=>{F.sort=b.dataset.so;upd()});
+ const act=el.querySelector('[data-fp].on');if(act&&act.scrollIntoView)act.scrollIntoView({block:'nearest',inline:'center'});
  el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>tripDetail(b.dataset.t));
 }
 function tripDetail(id){
@@ -445,7 +454,9 @@ function tripDetail(id){
  <div id="tname" class="row" style="align-items:flex-start;gap:6px"><h1 style="font-size:24px;flex:1">${esc(tripTitle(t))}</h1><button type="button" class="rb" id="tedit" aria-label="編輯旅程名稱"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></button></div>
  <div class="row sub" style="flex-wrap:wrap">${t.countries.map(flagImg).join('')}<span>${esc(rangeTxt(t))} · ${t.days} 天</span>${custom?`<span>· ${esc(tripPlaces(t))}</span>`:''}</div>`+
  t.dayKeys.map(k=>{const pk=t['pk_'+k];const places=[...new Set(t.byDay[k].map(p=>G.reg[p.r]?.name))].join('、');return `<div style="display:flex;flex-direction:column;gap:10px;margin-top:10px"><div class="row sp" style="align-items:baseline"><b>${fmtDay(k)}</b><span class="sub">${esc(places)}</span></div><div class="row" style="gap:8px;flex-wrap:wrap">${pk.map(p=>thumbHTML(p,1)).join('')}</div></div>`}).join('');
+ el.insertAdjacentHTML('beforeend',`<button type="button" class="btn" id="tdel" style="margin-top:24px;border-color:var(--line);color:var(--sub)">刪除這趟旅程</button>`);
  $('#tbk').onclick=tripsPage;el.scrollTop=0;hydrate(el);
+ $('#tdel').onclick=async()=>{if(await ask(`確定要刪除「${tripTitle(t)}」嗎？照片還是會點亮地圖，之後可以在設定頁還原。`)){S.hiddenTrips=[...new Set([...(S.hiddenTrips||[]),t.id])];saveS();derive();tripsPage();toast('已刪除這趟旅程')}};
  $('#tedit').onclick=()=>{$('#tname').innerHTML=`<div style="display:flex;flex-direction:column;gap:8px;width:100%"><label for="tni" class="sub">旅程名稱</label><input id="tni" value="${esc(tripTitle(t))}" style="height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:16px"><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn pri" id="tsave">儲存</button><button type="button" class="btn" id="tcancel">取消</button>${custom?`<button type="button" class="btn" id="treset">改回地名</button>`:''}</div></div>`;
   const inp=$('#tni');inp.focus();inp.select();
   const save=()=>{const v=inp.value.trim();S.tripNames=S.tripNames||{};if(v&&v!==tripPlaces(t))S.tripNames[t.id]=v;else delete S.tripNames[t.id];saveS();tripDetail(id)};
@@ -534,6 +545,7 @@ function settingsPage(){
  grp('生活圈（不算旅程）',`${(S.circle||[]).length?`<div class="chips">${S.circle.map(id=>`<span class="chip on" style="display:inline-flex;align-items:center;gap:6px;padding-right:4px">${esc(circName(id))}<button type="button" data-rmc="${esc(id)}" aria-label="移除${esc(circName(id))}" style="width:28px;height:28px;border:0;background:none;color:inherit;cursor:pointer">✕</button></span>`).join('')}</div>`:'<span class="sub">目前沒有設定，住家以外的地方都會算成旅程。</span>'}
   <div class="row"><select class="s" id="ccounty" aria-label="生活圈縣市">${counties.map(c=>`<option value="${c.properties.COUNTYCODE}" ${c.properties.COUNTYCODE===(settingsPage.cc||hc)?'selected':''}>${esc(c.properties.COUNTYNAME)}</option>`).join('')}</select><select class="s" id="ctown" aria-label="生活圈範圍"><option value="C:${settingsPage.cc||hc}">全區</option>${G.towns.filter(t=>t.properties.COUNTYCODE===(settingsPage.cc||hc)).sort((a,b)=>a.properties.TOWNCODE.localeCompare(b.properties.TOWNCODE)).map(t=>`<option value="${t.rid}">${esc(t.properties.TOWNNAME)}</option>`).join('')}</select></div>
   <button type="button" class="btn" id="cadd">新增到生活圈</button><span class="sub" style="font-size:12px">在生活圈裡拍的照片只會點亮地圖，不會算成旅程。可以選整個縣市或單一區。</span>`)+
+ (D.hiddenTrips.length?grp(`已刪除的旅程（${D.hiddenTrips.length} 趟）`,D.hiddenTrips.map(t=>`<div class="row sp"><span style="min-width:0"><span style="display:block">${esc(tripTitle(t))}</span><span class="sub" style="font-size:12px">${esc(rangeTxt(t))} · ${t.days} 天</span></span><button type="button" class="chip" data-unh="${esc(t.id)}" style="flex:none">還原</button></div>`).join('')):'')+
  grp('資料',`<div class="sub" style="line-height:1.7">照片 ${photos.length.toLocaleString()} 張（有定位 ${photos.filter(p=>p.r).length.toLocaleString()} 張）<br>縮圖 ${nT} 張，還需要 ${need} 張<br>最新一張照片：${latest?esc(latest.slice(0,16).replace('T',' ')):'—'}</div>
   <button type="button" class="btn pri" id="imp">匯入掃描檔或縮圖檔</button>
   <button type="button" class="btn" id="cp" ${need?'':'disabled'}>複製縮圖清單（${need} 張）</button>
@@ -545,6 +557,7 @@ function settingsPage(){
  $('#oc')&&($('#oc').onchange=e=>{S.openCountry=e.target.value;saveS()});
  $('#hcounty').onchange=e=>{const t=G.towns.filter(t=>t.properties.COUNTYCODE===e.target.value).sort((a,b)=>a.properties.TOWNCODE.localeCompare(b.properties.TOWNCODE))[0];S.home=t.rid;saveS();derive();settingsPage()};
  $('#htown').onchange=e=>{S.home=e.target.value;saveS();derive();settingsPage()};
+ el.querySelectorAll('[data-unh]').forEach(b=>b.onclick=()=>{S.hiddenTrips=(S.hiddenTrips||[]).filter(x=>x!==b.dataset.unh);saveS();derive();settingsPage();toast('已還原')});
  $('#ccounty').onchange=e=>{settingsPage.cc=e.target.value;settingsPage()};
  $('#cadd').onclick=()=>{const v=$('#ctown').value;S.circle=S.circle||[];if(!S.circle.includes(v)){S.circle.push(v);saveS();derive();toast(`已加入生活圈：${circName(v)}`)}settingsPage()};
  el.querySelectorAll('[data-rmc]').forEach(b=>b.onclick=()=>{S.circle=(S.circle||[]).filter(x=>x!==b.dataset.rmc);saveS();derive();settingsPage()});
