@@ -179,7 +179,7 @@ const OPENS=[['world','全球'],['eastasia','東亞'],['TWN','台灣'],['last','
 const CN_FIX={TWN:'台灣',CHN:'中國',KOR:'南韓',PRK:'北韓',USA:'美國',GBR:'英國',HKG:'香港',MAC:'澳門'};
 const UNIT={TWN:'鄉鎮市區',JPN:'都道府縣',USA:'州',CHN:'省級行政區',KOR:'道與廣域市'};
 const DEF={form:'flat',open:'eastasia',openCountry:'JPN',style:'glow',grat:false,pal:'neon',stat:'big3',badges:true,home:'TW:65000130',circle:['TW:65000130'],tripNames:{},hiddenTrips:[],lastView:null};
-const WD='日一二三四五六';
+const WD='日一二三四五六';const BATCH=60;
 const $=s=>document.querySelector(s);
 const cleanT=t=>{const m=String(t).match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/);let s=m?m[0]:String(t).trim();return s.replace(/([+-]\d{2})(\d{2})$/,'$1:$2')};
 const tk=t=>{const ms=Date.parse(cleanT(t));return isNaN(ms)?String(t).trim():String(ms)};
@@ -550,7 +550,7 @@ function settingsPage(){
  (D.hiddenTrips.length?grp(`已刪除的旅程（${D.hiddenTrips.length} 趟）`,D.hiddenTrips.map(t=>`<div class="row sp"><span style="min-width:0"><span style="display:block">${esc(tripTitle(t))}</span><span class="sub" style="font-size:12px">${esc(rangeTxt(t))} · ${t.days} 天</span></span><button type="button" class="chip" data-unh="${esc(t.id)}" style="flex:none">還原</button></div>`).join('')):'')+
  grp('資料',`<div class="sub" style="line-height:1.7">照片 ${photos.length.toLocaleString()} 張（有定位 ${photos.filter(p=>p.r).length.toLocaleString()} 張）<br>縮圖 ${nT} 張，還需要 ${need} 張<br>最新一張照片：${latest?esc(latest.slice(0,16).replace('T',' ')):'—'}</div>
   <button type="button" class="btn pri" id="imp">匯入掃描檔或縮圖檔</button>
-  <button type="button" class="btn" id="cp" ${need?'':'disabled'}>複製縮圖清單（${need} 張）</button>
+  <button type="button" class="btn" id="cp" ${need?'':'disabled'}>${need?`複製下一批縮圖清單（${Math.min(BATCH,need)} 張）`:'縮圖都齊了'}</button><span class="sub" style="font-size:12px">一次複製 ${BATCH} 張，捷徑跑完、匯入後再按一次，直到「還需要 0 張」。</span>
   <button type="button" class="btn" id="clr" style="border-color:var(--line);color:var(--sub)">清除所有資料</button>`);
  const el=$('#settings');
  el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{S[b.dataset.k]=b.dataset.v;saveS();settingsPage();onSettingsChanged(b.dataset.k)});
@@ -564,7 +564,7 @@ function settingsPage(){
  $('#cadd').onclick=()=>{const v=$('#ctown').value;S.circle=S.circle||[];if(!S.circle.includes(v)){S.circle.push(v);saveS();derive();toast(`已加入生活圈：${circName(v)}`)}settingsPage()};
  el.querySelectorAll('[data-rmc]').forEach(b=>b.onclick=()=>{S.circle=(S.circle||[]).filter(x=>x!==b.dataset.rmc);saveS();derive();settingsPage()});
  $('#imp').onclick=()=>$('#file').click();
- $('#cp').onclick=async()=>{const txt=wantedThumbs().join('\n');try{await navigator.clipboard.writeText(txt);toast(`已複製 ${wantedThumbs().length} 張的清單，到捷徑選「製作縮圖」`)}catch(e){toast('無法複製到剪貼簿')}};
+ $('#cp').onclick=async()=>{const L=wantedThumbs().slice(0,BATCH);try{await navigator.clipboard.writeText(L.join('\n'));toast(`已複製 ${L.length} 張的清單，請執行「足跡縮圖」捷徑`)}catch(e){toast('無法複製到剪貼簿')}};
  $('#clr').onclick=async()=>{if(await ask('確定要清除所有照片資料和縮圖嗎？設定會保留。清除後要重新匯入。')){photos=[];thumbKeys.clear();thCache.clear();await iset('photos',photos);await thClear();derive();settingsPage();toast('已清除')}};
 }
 function onSettingsChanged(k){if(['form','style','grat'].includes(k)){V.level==='world'&&(V.k=1,V.x=0,V.y=0)}}
