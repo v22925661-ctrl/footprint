@@ -125,28 +125,45 @@ select.s{height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--li
 
 <!-- REPLAY OVERLAY -->
 <style>
-#replay{position:fixed;inset:0;background:var(--bg);z-index:40;display:none}
+#replay{position:fixed;inset:0;background:var(--bg);z-index:40;display:none;overflow:hidden;user-select:none;-webkit-user-select:none}
 #replay.on{display:block}
 #rcv{position:absolute;inset:0;width:100%;height:100%}
-#rtop{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:16px;right:16px;display:flex;justify-content:space-between;align-items:center}
-#rcard{position:absolute;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 20px);padding:16px;border-radius:16px;background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
-.rb{width:44px;height:44px;border:0;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
-.pill{font-size:14px;font-weight:600;background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid var(--line);border-radius:999px;padding:8px 14px}
+#rshade{position:absolute;left:0;right:0;bottom:0;height:62%;background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--bg) 85%,transparent) 35%,var(--bg) 80%);pointer-events:none}
+#rtap{position:absolute;inset:0}
+#rbars{position:absolute;top:calc(env(safe-area-inset-top) + 10px);left:12px;right:12px;display:flex;gap:3px;pointer-events:none}
+#rbars span{flex:1;height:3px;border-radius:2px;background:color-mix(in srgb,var(--fg) 22%,transparent);overflow:hidden}
+#rbars i{display:block;height:100%;width:0;background:var(--fg)}
+#rclose{position:absolute;top:calc(env(safe-area-inset-top) + 22px);right:8px;width:44px;height:44px;border:0;background:none;color:var(--fg);font-size:22px;cursor:pointer;z-index:3}
+#rhead{position:absolute;top:calc(env(safe-area-inset-top) + 30px);left:16px;font-size:13px;color:var(--sub);pointer-events:none}
+#rbottom{position:absolute;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 26px);display:flex;flex-direction:column;gap:14px;pointer-events:none}
+#rphotos{position:relative;width:100%;aspect-ratio:4/3;border-radius:18px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45);display:none;background:transparent}
+#rphotos img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s ease}
+#rphotos img.on{opacity:1;animation:kb 3.2s linear forwards}
+@keyframes kb{from{transform:scale(1.02)}to{transform:scale(1.12)}}
+#rtext{opacity:0;transform:translateY(16px);transition:opacity .5s ease,transform .5s ease}
+#rtext.on{opacity:1;transform:none}
+#rtitle2{margin:0;font-size:26px;line-height:1.25;font-weight:800;color:var(--fg);text-wrap:balance}
+#rsub{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:14px;color:var(--sub)}
+#rsub .pill{font-size:12px;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc);font-weight:600}
+.rcenter{position:absolute;left:24px;right:24px;top:50%;transform:translateY(-40%);text-align:center;opacity:0;transition:opacity .6s ease;pointer-events:none}
+.rcenter.on{opacity:1}
+.rbig{font-size:72px;line-height:1;font-weight:800;color:var(--acc);letter-spacing:-1px}
+.rstats{display:flex;justify-content:center;gap:22px;margin-top:22px}
+.rstats div{display:flex;flex-direction:column;gap:2px}.rstats b{font-size:28px;color:var(--fg)}.rstats span{font-size:12px;color:var(--sub)}
+#routro .btns{display:flex;gap:10px;justify-content:center;margin-top:26px;pointer-events:auto}
+#rpause{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:32px;background:color-mix(in srgb,var(--card) 80%,transparent);display:none;align-items:center;justify-content:center;color:var(--fg);pointer-events:none}
 </style>
 <div id="replay">
  <canvas id="rcv"></canvas>
- <div id="rtop"><button type="button" class="rb pill" id="rclose" aria-label="關閉重播" style="width:44px;padding:0">✕</button><span class="pill" id="rtitle"></span><span style="width:44px"></span></div>
- <div id="rcard">
-  <img id="rphoto" alt="" style="display:none;width:100%;height:170px;object-fit:cover;border-radius:10px;transition:opacity .35s">
-  <div class="row sp" style="align-items:baseline;gap:10px"><b id="rplace" style="font-size:18px"></b><span class="sub" id="rdate" style="flex:none"></span></div>
-  <div><div class="bar" style="height:4px"><i id="rprog" style="width:0"></i></div><div class="row sp sub" style="font-size:12px;margin-top:6px"><span id="rcount"></span><span id="rnew"></span></div></div>
-  <div class="row" style="justify-content:center;gap:20px">
-   <button type="button" class="rb" id="rprev" aria-label="上一趟"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
-   <button type="button" class="rb" id="rplay" aria-label="暫停" style="width:56px;height:56px;border-radius:28px;background:var(--acc);color:var(--onacc)"></button>
-   <button type="button" class="rb" id="rnext" aria-label="下一趟"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
-   <button type="button" class="chip" id="rspeed">1x</button>
-  </div>
- </div>
+ <div id="rshade"></div>
+ <div id="rtap" aria-label="點右邊下一趟，點左邊上一趟，長按暫停"></div>
+ <div id="rbars"></div>
+ <span id="rhead"></span>
+ <button type="button" id="rclose" aria-label="關閉重播">✕</button>
+ <div class="rcenter" id="rintro"><div class="sub" id="ri1" style="font-size:15px;margin-bottom:10px"></div><div class="rbig" id="ri2"></div><div style="font-size:20px;font-weight:700;margin-top:8px;color:var(--fg)">足跡回顧</div><div class="rstats" id="ristats"></div></div>
+ <div class="rcenter" id="routro"><div style="font-size:20px;font-weight:700;color:var(--fg)" id="ro1"></div><div class="rstats" id="rostats"></div><div class="btns"><button type="button" class="btn" id="ragain">再看一次</button><button type="button" class="btn pri" id="rdone">完成</button></div></div>
+ <div id="rbottom"><div id="rphotos"><img alt="" id="rph0"><img alt="" id="rph1"></div><div id="rtext"><h2 id="rtitle2"></h2><div id="rsub"></div></div></div>
+ <div id="rpause"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -216,7 +233,7 @@ async function loadGeo(){
  G.countries=topojson.feature(a0,a0.objects.adm0).features;
  G.countries.forEach(f=>{const p=f.properties;p.n=CN_FIX[p.a3]||p.n||p.e;f.bb=d3.geoBounds(f)});
  G.byA3={};G.countries.forEach(f=>G.byA3[f.properties.a3]=f);
- G.land=topojson.merge(a0,a0.objects.adm0.geometries);
+ G.land=topojson.merge(a0,a0.objects.adm0.geometries);G.landNoTW=topojson.merge(a0,a0.objects.adm0.geometries.filter(g=>g.properties.a3!=='TWN'));G.bordersNoTW={type:'FeatureCollection',features:G.countries.filter(f=>f.properties.a3!=='TWN')};
  G.adm1=topojson.feature(a1,a1.objects.adm1).features;
  G.towns=topojson.feature(tw,tw.objects.towns).features;
  G.counties=topojson.feature(tw,tw.objects.counties).features;
@@ -489,46 +506,111 @@ $('#yr').onchange=reviewPage;
 
 // ---------- replay ----------
 const rc=$('#rcv'),rx=rc.getContext('2d');let R=null;
-const PLAY='<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>',PAUSE='<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
-function startReplay(list,title){R={list,i:0,el:0,last:performance.now(),playing:true,speed:1,shown:new Set(),raf:0};$('#rtitle').textContent=title;$('#replay').classList.add('on');$('#rplay').innerHTML=PAUSE;$('#rplay').setAttribute('aria-label','暫停');$('#rspeed').textContent='1x';replayStep(0)}
-const SEG1=1600,SEGN=900,LIT=450;
-function replayStep(i){R.i=Math.max(0,Math.min(R.list.length-1,i));R.el=0;R.last=performance.now();R.shown=new Set();for(let j=0;j<R.i;j++)R.list[j].regions.forEach(r=>R.shown.add(r));const t=R.list[R.i];
- $('#rplace').textContent=tripTitle(t);$('#rdate').textContent=rangeTxt(t);$('#rcount').textContent=`第 ${R.i+1} 趟 / 共 ${R.list.length} 趟`;$('#rprog').style.width=((R.i+1)/R.list.length*100)+'%';
- const all=new Set(R.shown);t.regions.forEach(r=>all.add(r));$('#rnew').textContent=`累計點亮 ${all.size} 個地區`;
- const [w,h]=size(rc);R.w=w;R.h=h;const fs=t.regions.map(r=>G.reg[r].f);
- R.pts=[D.homeC,...fs.map(f=>d3.geoCentroid(f))];
- const fc={type:'FeatureCollection',features:[...fs,{type:'Feature',geometry:{type:'MultiPoint',coordinates:R.pts}}]};
- const top=70,bot=(thumbKeys.size?400:230);
- R.proj=d3.geoMercator().rotate([-d3.geoCentroid({type:'MultiPoint',coordinates:R.pts})[0],0]).fitExtent([[40,top],[w-40,Math.max(top+120,h-bot)]],fc);
- if(R.proj.scale()>3000){R.proj.scale(3000);const pc=R.proj(d3.geoCentroid({type:'MultiPoint',coordinates:R.pts})),tr=R.proj.translate();R.proj.translate([tr[0]+w/2-pc[0],tr[1]+(top+h-bot)/2-pc[1]])}
- R.seg=[];let tt=0;for(let k=0;k<R.pts.length-1;k++){const d=k?SEGN:SEG1;R.seg.push([tt,d]);tt+=d}
- R.photos=t.picks.map(p=>thK(p.t)).filter(Boolean);R.pi=-1;
- R.total=tt+Math.max(2200,Math.min(7000,R.photos.length*1400));
- const ph=$('#rphoto');ph.style.display='none';ph.removeAttribute('src');
- R.photos.forEach(k=>{if(!thCache.has(k))thGet(k).then(b=>{if(b)thCache.set(k,b)})});
- cancelAnimationFrame(R.raf);R.raf=requestAnimationFrame(replayFrame)}
-function bez(a,b,f){const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,c=[mx-dy/L*L*.22,my+dx/L*L*.22];const q=c[1]<my?c:[mx+dy/L*L*.22,my-dx/L*L*.22];const pts=[];const n=Math.max(2,Math.ceil(40*f));for(let i=0;i<=n;i++){const u=f*i/n;pts.push([(1-u)*(1-u)*a[0]+2*(1-u)*u*q[0]+u*u*b[0],(1-u)*(1-u)*a[1]+2*(1-u)*u*q[1]+u*u*b[1]])}return pts}
-function replayFrame(){if(!R||!$('#replay').classList.contains('on'))return;const now=performance.now();const dt=Math.min(100,now-R.last);R.last=now;if(R.playing)R.el+=dt*R.speed;
- const P=G.pal,t=R.list[R.i],g=d3.geoPath(R.proj,rx),el=R.el;
- rx.setTransform(DPR,0,0,DPR,0,0);rx.fillStyle=P.bg;rx.fillRect(0,0,R.w,R.h);
- rx.beginPath();g(G.land);rx.fillStyle=P.land;rx.fill();rx.beginPath();g({type:'FeatureCollection',features:G.countries});rx.strokeStyle=P.border;rx.lineWidth=.6;rx.stroke();
- const fill=(ids,al)=>{if(!ids.length||al<=0)return;rx.save();rx.globalAlpha=al;rx.shadowColor=P.dark?P.lit:'rgba(0,0,0,.25)';rx.shadowBlur=(P.dark?14:6)*DPR;rx.beginPath();for(const r of ids)g(G.reg[r].f);rx.fillStyle=P.lit;rx.fill();rx.restore()};
- fill([...R.shown],.45);
- t.regions.forEach((r,k)=>{const [s0,d]=R.seg[k];fill([r],Math.min(1,Math.max(0,(el-s0-d)/LIT)))});
- const sp=R.pts.map(p=>R.proj(p));
- rx.save();rx.setLineDash([7,6]);rx.lineDashOffset=-el/30;rx.lineWidth=2;rx.strokeStyle=P.lit;rx.lineCap='round';
- R.seg.forEach(([s0,d],k)=>{const f=Math.min(1,Math.max(0,(el-s0)/d));if(f<=0||!sp[k]||!sp[k+1])return;const pts=bez(sp[k],sp[k+1],f);rx.beginPath();pts.forEach((q,i)=>i?rx.lineTo(q[0],q[1]):rx.moveTo(q[0],q[1]));rx.stroke();
-  if(f<1){const hd=pts[pts.length-1];rx.save();rx.setLineDash([]);rx.fillStyle=P.lit;rx.shadowColor=P.lit;rx.shadowBlur=10*DPR;rx.beginPath();rx.arc(hd[0],hd[1],4,0,7);rx.fill();rx.restore()}});
- rx.restore();
- if(sp[0]){rx.save();rx.beginPath();rx.arc(sp[0][0],sp[0][1],5,0,7);rx.fillStyle=P.bg;rx.fill();rx.lineWidth=2;rx.strokeStyle=P.fg;rx.stroke();rx.restore()}
- const segEnd=R.seg.length?R.seg[R.seg.length-1][0]+R.seg[R.seg.length-1][1]:0;
- if(R.photos.length&&el>R.seg[0][1]*.6){const pi=Math.min(R.photos.length-1,Math.floor((el-R.seg[0][1]*.6)/1400)%R.photos.length);if(pi!==R.pi){const b=thCache.get(R.photos[pi]);if(b){R.pi=pi;const ph=$('#rphoto');ph.style.opacity=0;setTimeout(()=>{ph.src='data:image/jpeg;base64,'+b;ph.style.display='block';ph.style.opacity=1},150)}}}
- if(R.playing&&el>R.total){if(R.i<R.list.length-1){replayStep(R.i+1);return}R.playing=false;R.ended=true;$('#rplay').innerHTML=PLAY;$('#rplay').setAttribute('aria-label','播放')}
- R.raf=requestAnimationFrame(replayFrame)}
-$('#rclose').onclick=()=>{if(R)cancelAnimationFrame(R.raf);$('#replay').classList.remove('on');R=null};
-$('#rprev').onclick=()=>replayStep(R.i-1);$('#rnext').onclick=()=>replayStep(R.i+1);
-$('#rplay').onclick=()=>{if(!R.playing&&R.ended){R.ended=false;R.playing=true;replayStep(0)}else R.playing=!R.playing;$('#rplay').innerHTML=R.playing?PAUSE:PLAY;$('#rplay').setAttribute('aria-label',R.playing?'暫停':'播放')};
-$('#rspeed').onclick=()=>{R.speed=R.speed===1?2:R.speed===2?4:1;$('#rspeed').textContent=R.speed+'x'};
+const UP=d3.geoMercator().rotate([-150,0]).scale(1).translate([0,0]);
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function camFit(feats,pts,W,H,fy){
+ const fc={type:'FeatureCollection',features:[...feats,...(pts.length?[{type:'Feature',geometry:{type:'MultiPoint',coordinates:pts}}]:[])]};
+ const [[x0,y0],[x1,y1]]=d3.geoPath(UP).bounds(fc);
+ let w=Math.max((x1-x0)/0.78,(y1-y0)*W/(H*fy)/0.85);
+ w=clamp(w,W/45000,7.5);
+ return [(x0+x1)/2,(y0+y1)/2,w];
+}
+function camProj(c,fyPx){const s=R.W/c[2];return d3.geoMercator().rotate([-150,0]).scale(s).translate([R.W/2-c[0]*s,fyPx-c[1]*s]).clipExtent([[-60,-60],[R.W+60,R.H+60]])}
+function startReplay(list,title){
+ if(!list.length)return;
+ const regs=new Set(),cs=new Set();let days=0;list.forEach(t=>{t.regions.forEach(r=>regs.add(r));t.countries.forEach(c=>cs.add(c));days+=t.days});
+ $('#replay').classList.add('on');const [w,h]=size(rc);
+ R={list,title,W:w,H:h,phase:'intro',i:-1,el:0,last:performance.now(),hold:false,raf:0,lit:new Set([S.home]),marks:[],stats:{trips:list.length,regs:regs.size,days,cs:cs.size},photoIdx:-1,ph:0};
+ $('#rhead').textContent=title;
+ $('#rbars').innerHTML=list.map(()=>'<span><i></i></span>').join('');
+ const st=`<div><b>${list.length}</b><span>趟旅程</span></div><div><b>${regs.size}</b><span>個地區</span></div><div><b>${days}</b><span>天在外</span></div>`;
+ $('#ri1').textContent=title.startsWith('全部')?'全部年份':'';$('#ri2').textContent=title.startsWith('全部')?'ALL':title.slice(0,4);$('#ristats').innerHTML=st;
+ $('#ro1').textContent=title.startsWith('全部')?'這些年，你去了':'這一年，你去了';$('#rostats').innerHTML=st+`<div><b>${cs.size}</b><span>個國家</span></div>`;
+ const all=[];list.forEach(t=>t.regions.forEach(r=>all.push(G.reg[r].f)));
+ R.camWorld=camFit(all.length?all:[G.byA3.TWN],[D.homeC],w,h,.5);R.camWorld[2]=Math.max(R.camWorld[2],1.2);
+ R.cam=[...R.camWorld];
+ setScene('intro');cancelAnimationFrame(R.raf);R.raf=requestAnimationFrame(rFrame);
+}
+function setScene(ph,i){
+ R.phase=ph;R.el=0;R.last=performance.now();
+ $('#rintro').classList.toggle('on',ph==='intro');$('#routro').classList.toggle('on',ph==='outro');
+ $('#rtext').classList.remove('on');$('#rphotos').style.display='none';['#rph0','#rph1'].forEach(s=>{$(s).classList.remove('on');$(s).removeAttribute('src')});
+ R.lit=new Set([S.home]);R.marks=[];
+ const upto=ph==='outro'?R.list.length:(ph==='trip'?i:0);
+ for(let j=0;j<upto;j++){R.list[j].regions.forEach(r=>R.lit.add(r));R.marks.push(d3.geoCentroid(G.reg[R.list[j].regions[0]].f))}
+ const from=[...R.cam];
+ if(ph==='intro'){R.to=[...R.camWorld];R.flyDur=1;R.end=2600}
+ else if(ph==='outro'){R.to=[...R.camWorld];R.flyDur=1600;R.end=Infinity}
+ else{
+  R.i=i;const t=R.list[i];const fs=t.regions.map(r=>G.reg[r].f);
+  R.pts=[D.homeC,...fs.map(f=>d3.geoCentroid(f))];
+  R.to=camFit(fs,R.pts,R.W,R.H,.4);
+  const iz=d3.interpolateZoom(from,R.to);R.iz=iz;R.flyDur=clamp(iz.duration*.85,900,2200);
+  R.segs=[];let tt=R.flyDur-250;for(let k=0;k<R.pts.length-1;k++){const d=k?650:1000;R.segs.push([tt,d]);tt+=d}
+  R.arrive=tt;
+  R.to2=camFit(fs,[],R.W,R.H,.4);if(R.to2[2]>R.to[2]*.8)R.to2=R.to;R.iz2=d3.interpolateZoom(R.to,R.to2);
+  R.photos=t.picks.map(p=>thK(p.t)).filter(Boolean).filter((k,j,a)=>a.indexOf(k)===j);
+  R.photoStart=Math.max(600,R.flyDur*.55);R.end=R.photoStart+(R.photos.length?R.photos.length*2600:1500)+300;
+  R.photoIdx=-1;R.ready=new Map();
+  for(const k of R.photos){const b=thCache.get(k);if(b)R.ready.set(k,b);else thGet(k).then(v=>{if(v){thCache.set(k,v);R&&R.ready&&R.ready.set(k,v)}})}
+  const nx=R.list[i+1];if(nx)nx.picks.forEach(p=>{const k=thK(p.t);if(k&&!thCache.has(k))thGet(k).then(v=>v&&thCache.set(k,v))});
+  $('#rtitle2').textContent=tripTitle(t);
+  const newR=t.regions.filter(r=>!R.lit.has(r)).length;
+  $('#rsub').innerHTML=`${t.countries.map(flagImg).join('')}<span>${esc(rangeTxt(t))}</span><span>· ${t.days} 天</span>${newR?`<span class="pill">+${newR} 新地區</span>`:''}`;
+ }
+ if(ph!=='trip'){R.iz=d3.interpolateZoom(from,R.to);}
+ [...$('#rbars').children].forEach((s,j)=>s.firstChild.style.width=(ph==='outro'||(ph==='trip'&&j<i))?'100%':'0');
+}
+function rNext(){if(!R)return;if(R.phase==='intro')setScene('trip',0);else if(R.phase==='trip'){if(R.i<R.list.length-1)setScene('trip',R.i+1);else setScene('outro')}}
+function rPrev(){if(!R)return;if(R.phase==='outro')setScene('trip',R.list.length-1);else if(R.phase==='trip'&&R.i>0&&R.el<1500)setScene('trip',R.i-1);else if(R.phase==='trip')setScene('trip',R.i);}
+function bez2(a,b,f){const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,dx=b[0]-a[0],dy=b[1]-a[1];const q=[mx+dy*.25,my-dx*.25];const c=q[1]<my?q:[mx-dy*.25,my+dx*.25];const n=Math.max(2,Math.ceil(48*f)),o=[];for(let i=0;i<=n;i++){const u=f*i/n;o.push([(1-u)*(1-u)*a[0]+2*(1-u)*u*c[0]+u*u*b[0],(1-u)*(1-u)*a[1]+2*(1-u)*u*c[1]+u*u*b[1]])}return o}
+function rFrame(){
+ if(!R||!$('#replay').classList.contains('on'))return;
+ const now=performance.now(),dt=Math.min(80,now-R.last);R.last=now;if(!R.hold)R.el+=dt;const el=R.el,P=G.pal,W=R.W,H=R.H;
+ // camera
+ const ft=clamp(el/R.flyDur,0,1);R.cam=R.iz?R.iz(ease(ft)):R.to;
+ if(R.phase==='trip'&&R.iz2&&el>R.arrive+200)R.cam=R.iz2(ease(clamp((el-R.arrive-200)/1300,0,1)));
+ const fy=R.phase==='trip'?H*(R.photos&&R.photos.length?.27:.38):H*.42;
+ const pj=camProj(R.cam,fy),g=d3.geoPath(pj,rx),s=pj.scale();
+ rx.setTransform(DPR,0,0,DPR,0,0);rx.fillStyle=P.bg;rx.fillRect(0,0,W,H);
+ rx.beginPath();g(G.landNoTW);g({type:'FeatureCollection',features:G.counties});rx.fillStyle=P.land;rx.fill();
+ rx.beginPath();g(G.bordersNoTW);rx.strokeStyle=P.border;rx.lineWidth=.7;rx.stroke();
+ if(s>2500){rx.beginPath();g({type:'FeatureCollection',features:s>20000?G.towns:G.counties});rx.strokeStyle=P.grat;rx.lineWidth=.6;rx.stroke()}
+ const glowOn=on=>{if(on){rx.shadowColor=P.dark?P.lit:'rgba(0,0,0,.25)';rx.shadowBlur=(P.dark?16:6)*DPR}else{rx.shadowBlur=0}};
+ // previously lit
+ rx.save();rx.globalAlpha=.42;rx.beginPath();for(const r of R.lit)if(G.reg[r])g(G.reg[r].f);rx.fillStyle=P.lit;rx.fill();rx.restore();
+ // marks of earlier trips
+ rx.save();rx.fillStyle=P.lit;for(const m of R.marks){const q=pj(m);if(q){rx.globalAlpha=.85;rx.beginPath();rx.arc(q[0],q[1],2.6,0,7);rx.fill()}}rx.restore();
+ const lbl=(txt,q,big)=>{rx.save();rx.font=`${big?700:600} ${big?15:12}px -apple-system,"PingFang TC",sans-serif`;rx.textAlign='center';rx.lineWidth=4;rx.strokeStyle=P.bg;rx.strokeText(txt,q[0],q[1]-12);rx.fillStyle=big?P.fg:P.sub;rx.fillText(txt,q[0],q[1]-12);rx.restore()};
+ if(R.phase==='trip'){
+  const t=R.list[R.i],sp=R.pts.map(p=>pj(p));
+  // current regions light up when reached
+  t.regions.forEach((r,k)=>{const [s0,d]=R.segs[k];const a=clamp((el-s0-d)/450,0,1);if(a<=0)return;rx.save();glowOn(true);rx.globalAlpha=a;rx.beginPath();g(G.reg[r].f);rx.fillStyle=P.lit;rx.fill();rx.restore();
+   const q=sp[k+1];const pr=(el-s0-d)/1100;if(q&&pr>0&&pr<1){rx.save();rx.strokeStyle=P.lit;rx.globalAlpha=1-pr;rx.lineWidth=2;rx.beginPath();rx.arc(q[0],q[1],6+46*ease(pr),0,7);rx.stroke();rx.restore()}
+   if(q&&k<3)lbl(G.reg[r].short||G.reg[r].name.replace(/^.+? /,''),q,true)});
+  // arcs
+  R.segs.forEach(([s0,d],k)=>{const f=clamp((el-s0)/d,0,1);if(f<=0||!sp[k]||!sp[k+1])return;const fade=clamp(1-(el-R.end+900)/900,0,1);const pts=bez2(sp[k],sp[k+1],ease(f));
+   rx.save();rx.globalAlpha=fade*(f<1?1:.7);rx.lineCap='round';rx.lineWidth=2.4;rx.strokeStyle=P.lit;glowOn(true);rx.beginPath();pts.forEach((q,i)=>i?rx.lineTo(q[0],q[1]):rx.moveTo(q[0],q[1]));rx.stroke();
+   if(f<1){const hd=pts[pts.length-1];rx.fillStyle=P.dark?'#fff':P.lit;rx.beginPath();rx.arc(hd[0],hd[1],4.5,0,7);rx.fill()}rx.restore()});
+  if(el>R.flyDur-300)$('#rtext').classList.add('on');
+  // photos: each shown once, only when loaded
+  if(R.photos.length&&el>R.photoStart){const idx=Math.min(R.photos.length-1,Math.floor((el-R.photoStart)/2600));if(idx!==R.photoIdx){const k=R.photos[idx],b=R.ready.get(k)||thCache.get(k);if(b){R.photoIdx=idx;const nxt=$('#rph'+(R.ph^1)),cur=$('#rph'+R.ph);$('#rphotos').style.display='block';nxt.src='data:image/jpeg;base64,'+b;nxt.classList.remove('on');void nxt.offsetWidth;nxt.classList.add('on');cur.classList.remove('on');R.ph^=1}}}
+  const bar=$('#rbars').children[R.i];if(bar)bar.firstChild.style.width=clamp(el/R.end*100,0,100)+'%';
+ }
+ if(R.phase==='outro'){rx.save();glowOn(true);rx.globalAlpha=clamp(el/900,0,1);rx.beginPath();for(const r of R.lit)if(G.reg[r])g(G.reg[r].f);rx.fillStyle=P.lit;rx.fill();rx.restore()}
+ // home
+ const hq=R.phase==='intro'?null:pj(D.homeC);if(hq){rx.save();rx.beginPath();rx.arc(hq[0],hq[1],5,0,7);rx.fillStyle=P.bg;rx.fill();rx.lineWidth=2;rx.strokeStyle=P.fg;rx.stroke();rx.restore();if(R.phase==='trip'&&s>3000)lbl('住家',hq,false)}
+ if(!R.hold&&el>R.end)rNext();
+ R.raf=requestAnimationFrame(rFrame);
+}
+{let pt=null,ht=null;const tap=$('#rtap');
+ tap.addEventListener('pointerdown',e=>{pt={x:e.clientX,t:performance.now()};ht=setTimeout(()=>{if(R){R.hold=true;$('#rpause').style.display='flex'}},260)});
+ const up=e=>{clearTimeout(ht);if(!R||!pt)return;const held=R.hold;R.hold=false;$('#rpause').style.display='none';if(!held&&performance.now()-pt.t<260){if(pt.x<R.W/3)rPrev();else rNext()}pt=null};
+ tap.addEventListener('pointerup',up);tap.addEventListener('pointercancel',up);}
+const rClose=()=>{if(R)cancelAnimationFrame(R.raf);$('#replay').classList.remove('on');R=null};
+$('#rclose').onclick=rClose;$('#rdone').onclick=rClose;$('#ragain').onclick=()=>{if(R){R.cam=[...R.camWorld];setScene('intro')}};
+window.addEventListener('keydown',e=>{if(!R)return;if(e.key==='ArrowRight')rNext();if(e.key==='ArrowLeft')rPrev();if(e.key==='Escape')rClose()});
 
 // ---------- settings ----------
 function settingsPage(){
