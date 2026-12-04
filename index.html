@@ -548,9 +548,9 @@ function settingsPage(){
   <div class="row"><select class="s" id="ccounty" aria-label="生活圈縣市">${counties.map(c=>`<option value="${c.properties.COUNTYCODE}" ${c.properties.COUNTYCODE===(settingsPage.cc||hc)?'selected':''}>${esc(c.properties.COUNTYNAME)}</option>`).join('')}</select><select class="s" id="ctown" aria-label="生活圈範圍"><option value="C:${settingsPage.cc||hc}">全區</option>${G.towns.filter(t=>t.properties.COUNTYCODE===(settingsPage.cc||hc)).sort((a,b)=>a.properties.TOWNCODE.localeCompare(b.properties.TOWNCODE)).map(t=>`<option value="${t.rid}">${esc(t.properties.TOWNNAME)}</option>`).join('')}</select></div>
   <button type="button" class="btn" id="cadd">新增到生活圈</button><span class="sub" style="font-size:12px">在生活圈裡拍的照片只會點亮地圖，不會算成旅程。可以選整個縣市或單一區。</span>`)+
  (D.hiddenTrips.length?grp(`已刪除的旅程（${D.hiddenTrips.length} 趟）`,D.hiddenTrips.map(t=>`<div class="row sp"><span style="min-width:0"><span style="display:block">${esc(tripTitle(t))}</span><span class="sub" style="font-size:12px">${esc(rangeTxt(t))} · ${t.days} 天</span></span><button type="button" class="chip" data-unh="${esc(t.id)}" style="flex:none">還原</button></div>`).join('')):'')+
- grp('資料',`<div class="sub" style="line-height:1.7">照片 ${photos.length.toLocaleString()} 張（有定位 ${photos.filter(p=>p.r).length.toLocaleString()} 張）<br>縮圖 ${nT} 張，還需要 ${need} 張<br>最新一張照片：${latest?esc(latest.slice(0,16).replace('T',' ')):'—'}</div>
+ thumbGroup(grp,need)+
+ grp('資料',`<div class="sub" style="line-height:1.7">照片 ${photos.length.toLocaleString()} 張（有定位 ${photos.filter(p=>p.r).length.toLocaleString()} 張）<br>最新一張照片：${latest?esc(latest.slice(0,16).replace('T',' ')):'—'}</div>
   <button type="button" class="btn pri" id="imp">匯入掃描檔或縮圖檔</button>
-  <button type="button" class="btn" id="cp" ${need?'':'disabled'}>${need?`複製下一批縮圖清單（${Math.min(BATCH,need)} 張）`:'縮圖都齊了'}</button><span class="sub" style="font-size:12px">一次複製 ${BATCH} 張，捷徑跑完、匯入後再按一次，直到「還需要 0 張」。</span>
   <button type="button" class="btn" id="clr" style="border-color:var(--line);color:var(--sub)">清除所有資料</button>`);
  const el=$('#settings');
  el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{S[b.dataset.k]=b.dataset.v;saveS();settingsPage();onSettingsChanged(b.dataset.k)});
@@ -564,10 +564,23 @@ function settingsPage(){
  $('#cadd').onclick=()=>{const v=$('#ctown').value;S.circle=S.circle||[];if(!S.circle.includes(v)){S.circle.push(v);saveS();derive();toast(`已加入生活圈：${circName(v)}`)}settingsPage()};
  el.querySelectorAll('[data-rmc]').forEach(b=>b.onclick=()=>{S.circle=(S.circle||[]).filter(x=>x!==b.dataset.rmc);saveS();derive();settingsPage()});
  $('#imp').onclick=()=>$('#file').click();
- $('#cp').onclick=async()=>{const L=wantedThumbs().slice(0,BATCH);try{await navigator.clipboard.writeText(L.join('\n'));toast(`已複製 ${L.length} 張的清單，請執行「足跡縮圖」捷徑`)}catch(e){toast('無法複製到剪貼簿')}};
+ const cpb=$('#cp');if(cpb)cpb.onclick=async()=>{const W=wantedThumbs(),L=W.slice(0,BATCH);try{await navigator.clipboard.writeText(L.join('\n'));const picks=new Set();for(const t of D.trips)for(const p of t.picks)picks.add(tk(p.t));const tot=[...picks].filter(k=>thumbKeys.has(k)).length+W.length;const M=Math.ceil(tot/BATCH);S.pend={k:M-Math.ceil(W.length/BATCH)+1,need:W.length};saveS();settingsPage();toast(`已複製第 ${S.pend.k} 批（${L.length} 張），請執行「足跡縮圖」捷徑`)}catch(e){toast('無法複製到剪貼簿')}};
  $('#clr').onclick=async()=>{if(await ask('確定要清除所有照片資料和縮圖嗎？設定會保留。清除後要重新匯入。')){photos=[];thumbKeys.clear();thCache.clear();await iset('photos',photos);await thClear();derive();settingsPage();toast('已清除')}};
 }
 function onSettingsChanged(k){if(['form','style','grat'].includes(k)){V.level==='world'&&(V.k=1,V.x=0,V.y=0)}}
+function thumbGroup(grp,need){
+ const picks=new Set();for(const t of D.trips)for(const p of t.picks)picks.add(tk(p.t));
+ const have=[...picks].filter(k=>thumbKeys.has(k)).length,tot=have+need;
+ if(!tot)return '';
+ const M=Math.ceil(tot/BATCH),left=Math.ceil(need/BATCH),k=M-left+1,n=Math.min(BATCH,need);
+ const pend=S.pend&&S.pend.need===need&&S.pend.k===k;
+ const pct=tot?have/tot*100:0;
+ let body=`<div><div class="row sp"><span>已完成 <b>${have.toLocaleString()}</b> / ${tot.toLocaleString()} 張</span><span class="sub">${need?`已完成 ${M-left} / ${M} 批`:'全部完成'}</span></div><div class="bar" style="margin-top:8px"><i style="width:${pct.toFixed(1)}%"></i></div></div>`;
+ if(!need)body+=`<span class="sub">每趟旅程的照片都準備好了。之後新增照片、產生新的旅程時，這裡會再出現待做的批次。</span>`;
+ else if(pend)body+=`<div class="card" style="padding:12px;border-color:var(--acc);display:flex;flex-direction:column;gap:6px"><b style="color:var(--acc)">已複製第 ${k} 批（${n} 張）</b><span class="sub" style="line-height:1.7">下一步：① 執行「足跡縮圖」捷徑 ② 存檔 ③ 回來按下面的「匯入掃描檔或縮圖檔」。匯入成功後，這裡會自動換成第 ${k+1<=M?k+1:k} 批。</span></div><button type="button" class="btn" id="cp">重新複製第 ${k} 批</button>`;
+ else body+=`<button type="button" class="btn pri" id="cp">複製第 ${k} 批清單（${n} 張）</button><span class="sub" style="font-size:12px">共 ${M} 批，每批最多 ${BATCH} 張。</span>`;
+ return grp('旅程照片（縮圖）',body);
+}
 function wantedThumbs(){const s=new Set();for(const t of D.trips)for(const p of t.picks)if(!thumbKeys.has(tk(p.t)))s.add(p.t);return [...s]}
 
 // ---------- import ----------
