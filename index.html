@@ -186,7 +186,8 @@ const tk=t=>{const ms=Date.parse(cleanT(t));return isNaN(ms)?String(t).trim():St
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let S={...DEF}, photos=[], thumbKeys=new Set(), G={};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
-function ask(msg){return new Promise(r=>{$('#dlgmsg').textContent=msg;$('#dlg').style.display='flex';$('#dlgyes').onclick=()=>{$('#dlg').style.display='none';r(true)};$('#dlgno').onclick=()=>{$('#dlg').style.display='none';r(false)}})}
+function info(msg){return new Promise(r=>{$('#dlgmsg').innerHTML=msg;$('#dlgno').style.display='none';$('#dlg').style.display='flex';$('#dlgyes').onclick=()=>{$('#dlg').style.display='none';$('#dlgno').style.display='';r()}})}
+function ask(msg){return new Promise(r=>{$('#dlgno').style.display='';$('#dlgmsg').textContent=msg;$('#dlg').style.display='flex';$('#dlgyes').onclick=()=>{$('#dlg').style.display='none';r(true)};$('#dlgno').onclick=()=>{$('#dlg').style.display='none';r(false)}})}
 
 // ---------- storage (IndexedDB, falls back to memory) ----------
 let db=null;
@@ -568,6 +569,7 @@ function settingsPage(){
  $('#clr').onclick=async()=>{if(await ask('確定要清除所有照片資料和縮圖嗎？設定會保留。清除後要重新匯入。')){photos=[];thumbKeys.clear();thCache.clear();await iset('photos',photos);await thClear();derive();settingsPage();toast('已清除')}};
 }
 function onSettingsChanged(k){if(['form','style','grat'].includes(k)){V.level==='world'&&(V.k=1,V.x=0,V.y=0)}}
+function pickHave(){const picks=new Set();for(const t of D.trips)for(const p of t.picks)picks.add(tk(p.t));return [[...picks].filter(k=>thumbKeys.has(k)).length,picks.size]}
 function thumbGroup(grp,need){
  const picks=new Set();for(const t of D.trips)for(const p of t.picks)picks.add(tk(p.t));
  const have=[...picks].filter(k=>thumbKeys.has(k)).length,tot=have+need;
@@ -577,7 +579,7 @@ function thumbGroup(grp,need){
  const pct=tot?have/tot*100:0;
  let body=`<div><div class="row sp"><span>已完成 <b>${have.toLocaleString()}</b> / ${tot.toLocaleString()} 張</span><span class="sub">${need?`已完成 ${M-left} / ${M} 批`:'全部完成'}</span></div><div class="bar" style="margin-top:8px"><i style="width:${pct.toFixed(1)}%"></i></div></div>`;
  if(!need)body+=`<span class="sub">每趟旅程的照片都準備好了。之後新增照片、產生新的旅程時，這裡會再出現待做的批次。</span>`;
- else if(pend)body+=`<div class="card" style="padding:12px;border-color:var(--acc);display:flex;flex-direction:column;gap:6px"><b style="color:var(--acc)">已複製第 ${k} 批（${n} 張）</b><span class="sub" style="line-height:1.7">下一步：① 執行「足跡縮圖」捷徑 ② 存檔 ③ 回來按下面的「匯入掃描檔或縮圖檔」。匯入成功後，這裡會自動換成第 ${k+1<=M?k+1:k} 批。</span></div><button type="button" class="btn" id="cp">重新複製第 ${k} 批</button>`;
+ else if(pend)body+=`<div class="card" style="padding:12px;border-color:var(--acc);display:flex;flex-direction:column;gap:6px"><b style="color:var(--acc)">已複製第 ${k} 批（${n} 張）</b><span class="sub" style="line-height:1.7">清單已經在剪貼簿裡了。接下來：① 到捷徑 app 執行「足跡縮圖」② 存檔 ③ 回來按下面的「匯入掃描檔或縮圖檔」，選剛存的檔案。<br><b>要等這批縮圖匯入後，進度條才會前進，並出現第 ${k+1<=M?k+1:k} 批。</b></span></div><button type="button" class="btn" id="cp">重新複製第 ${k} 批</button>`;
  else body+=`<button type="button" class="btn pri" id="cp">複製第 ${k} 批清單（${n} 張）</button><span class="sub" style="font-size:12px">共 ${M} 批，每批最多 ${BATCH} 張。</span>`;
  return grp('旅程照片（縮圖）',body);
 }
@@ -585,7 +587,7 @@ function wantedThumbs(){const s=new Set();for(const t of D.trips)for(const p of 
 
 // ---------- import ----------
 $('#file').onchange=async e=>{
- const files=[...e.target.files];e.target.value='';if(!files.length)return;toast('讀取中…');
+ const files=[...e.target.files];e.target.value='';if(!files.length)return;toast('讀取中…');const [h0]=pickHave();const nTrip0=D.trips.length;
  let addP=0,addT=0,bad=0;const newT={};const pk=(t,la,lo)=>tk(t)+'|'+(la??'')+'|'+(lo??'');const seen=new Set(photos.map(p=>pk(p.t,p.lat,p.lon)));
  const isB64=x=>/^[A-Za-z0-9+/=]+$/.test(x);
  for(const f of files){let txt=await f.text();txt=txt.replace(/^﻿/,'');let lastT=null;
@@ -602,7 +604,14 @@ $('#file').onchange=async e=>{
     else{const k=pk(t,lat,lon);if(!seen.has(k)){seen.add(k);photos.push({t,lat,lon,r:locate(lon,lat)});addP++}}}
   }}
  await iset('photos',photos);await thPutMany(newT);Object.keys(newT).forEach(k=>{thumbKeys.add(k);thCache.delete(k)});derive();refreshAll();
- toast(`新增照片 ${addP} 張、縮圖 ${addT} 張${bad?`，略過 ${bad} 行`:''}`);
+ const [h1,tot]=pickHave();$('#toast').style.display='none';
+ let m=`<b style="font-size:17px">匯入完成</b><div style="margin-top:10px;line-height:1.8">`;
+ if(addP)m+=`新增照片：<b>${addP.toLocaleString()}</b> 張（旅程 ${nTrip0} → ${D.trips.length} 趟）<br>`;
+ if(addT||!addP)m+=`新增縮圖：<b>${addT}</b> 張，其中 <b style="color:var(--acc)">${h1-h0}</b> 張是旅程需要的照片<br>旅程照片進度：${h0} → <b>${h1}</b> / ${tot} 張<br>`;
+ if(!addP&&!addT)m+=`這個檔案裡沒有新的資料，可能之前已經匯入過了。<br>`;
+ if(addT&&h1===h0)m+=`<span style="color:var(--sub)">這些縮圖都不是旅程需要的那幾張。請確認捷徑跑的是剛才複製的那一批清單。</span><br>`;
+ if(bad)m+=`<span style="color:var(--sub)">略過 ${bad} 行看不懂的內容。</span>`;
+ info(m+'</div>');
 };
 
 // ---------- navigation ----------
