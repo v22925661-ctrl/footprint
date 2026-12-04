@@ -180,17 +180,27 @@ const SHUANG=new Set(['63000','65000']); // 台北市、新北市
 const DEF={form:'flat',open:'eastasia',openCountry:'JPN',style:'glow',grat:false,pal:'neon',stat:'big3',badges:true,home:'TW:65000130',lastView:null};
 const WD='日一二三四五六';
 const $=s=>document.querySelector(s);
+const tk=t=>{const ms=Date.parse(t);return isNaN(ms)?t:String(ms)};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={...DEF}, photos=[], thumbs={}, G={};
+let S={...DEF}, photos=[], thumbKeys=new Set(), G={};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
 function ask(msg){return new Promise(r=>{$('#dlgmsg').textContent=msg;$('#dlg').style.display='flex';$('#dlgyes').onclick=()=>{$('#dlg').style.display='none';r(true)};$('#dlgno').onclick=()=>{$('#dlg').style.display='none';r(false)}})}
 
 // ---------- storage (IndexedDB, falls back to memory) ----------
 let db=null;
-function idb(){return new Promise(res=>{try{const q=indexedDB.open('footprint',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>{db=q.result;res()};q.onerror=()=>res()}catch(e){res()}})}
+function idb(){return new Promise(res=>{try{const q=indexedDB.open('footprint',2);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');if(!d.objectStoreNames.contains('th'))d.createObjectStore('th')};q.onsuccess=()=>{db=q.result;res()};q.onerror=()=>res()}catch(e){res()}})}
 function iget(k){return new Promise(res=>{if(!db)return res(undefined);try{const r=db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(undefined)}catch(e){res(undefined)}})}
 function iset(k,v){return new Promise(res=>{if(!db)return res();try{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>res();t.onerror=()=>res()}catch(e){res()}})}
 const saveS=()=>iset('settings',S);
+const memTh=new Map();
+function thPutMany(obj){return new Promise(res=>{const ks=Object.keys(obj);if(!db){ks.forEach(k=>memTh.set(k,obj[k]));return res()}try{const t=db.transaction('th','readwrite');const st=t.objectStore('th');ks.forEach(k=>st.put(obj[k],k));t.oncomplete=()=>res();t.onerror=()=>res()}catch(e){res()}})}
+function thGet(k){return new Promise(res=>{if(!db)return res(memTh.get(k));try{const r=db.transaction('th').objectStore('th').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(undefined)}catch(e){res(undefined)}})}
+function thKeys(){return new Promise(res=>{if(!db)return res([...memTh.keys()]);try{const r=db.transaction('th').objectStore('th').getAllKeys();r.onsuccess=()=>res(r.result);r.onerror=()=>res([])}catch(e){res([])}})}
+function thClear(){return new Promise(res=>{memTh.clear();if(!db)return res();try{const t=db.transaction('th','readwrite');t.objectStore('th').clear();t.oncomplete=()=>res();t.onerror=()=>res()}catch(e){res()}})}
+const thCache=new Map();
+const thObs=('IntersectionObserver' in window)?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){thObs.unobserve(e.target);loadThumb(e.target)}},{rootMargin:'300px'}):null;
+async function loadThumb(img){const k=img.dataset.tk;let b=thCache.get(k);if(!b){b=await thGet(k);if(b){thCache.set(k,b);if(thCache.size>150)thCache.delete(thCache.keys().next().value)}}if(b)img.src='data:image/jpeg;base64,'+b}
+function hydrate(root){root.querySelectorAll('img[data-tk]:not([src])').forEach(i=>thObs?thObs.observe(i):loadThumb(i))}
 
 // ---------- geo data ----------
 async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(u);return r.json()}
@@ -388,7 +398,7 @@ function regionList(){
  el.innerHTML=ids.map(id=>{const n=(D.tripsOf.get(id)||[]).length;return `<button type="button" class="ritem" data-r="${esc(id)}"><span>${esc(G.reg[id].short||G.reg[id].name)}${id===S.home?'（住家）':''}</span><span class="sub">${n?n+' 趟':(D.visited.get(id)?.dates.size||0)+' 天有拍照'}</span></button>`}).join('');
  el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>openSheet(b.dataset.r));
 }
-function thumbHTML(p,big){const s=thumbs[p.t];const st=big?'width:calc(50% - 4px);height:128px':'';return s?`<img class="ph" style="${st}" alt="" src="data:image/jpeg;base64,${s}">`:`<span class="ph" style="${st}">未匯入</span>`}
+function thumbHTML(p,big){const k=tk(p.t);const st=big?'width:calc(50% - 4px);height:128px':'';return thumbKeys.has(k)?`<img class="ph" style="${st}" alt="" data-tk="${esc(k)}">`:`<span class="ph" style="${st}">未匯入</span>`}
 function openSheet(rid){
  const v=D.visited.get(rid),ts=D.tripsOf.get(rid)||[];const r=G.reg[rid];
  const first=v?v.first.slice(0,10):null;
@@ -396,7 +406,7 @@ function openSheet(rid){
  <div class="row" style="gap:28px"><div class="num"><b style="color:var(--acc)">${ts.length}</b><span>趟旅程</span></div><div class="num"><b>${v?v.dates.size:0}</b><span>天有拍照</span></div><div class="num"><b style="font-size:22px">${first?fmtDay(first,true):'—'}</b><span>第一次</span></div></div>
  ${ts.map(t=>`<button type="button" class="card" data-t="${esc(t.id)}" style="padding:14px;display:flex;flex-direction:column;gap:10px;text-align:left;cursor:pointer"><div class="row sp"><b>${esc(rangeTxt(t))}</b><span class="sub">${t.days} 天</span></div><div class="thumbs">${t.picks.filter(p=>p.r===rid).map(p=>thumbHTML(p)).join('')||t.picks.slice(0,3).map(p=>thumbHTML(p)).join('')}</div></button>`).join('')}
  ${!ts.length?`<p class="sub" style="margin:0">${D.isLocal(rid)?'雙北和住家附近的照片不算旅程，只會點亮地圖。':'沒有旅程紀錄。'}</p>`:''}`;
- $('#sheet').classList.add('on');$('#shx').onclick=()=>$('#sheet').classList.remove('on');
+ $('#sheet').classList.add('on');hydrate($('#sheet'));$('#shx').onclick=()=>$('#sheet').classList.remove('on');
  $('#sheet').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{go('trips');tripDetail(b.dataset.t)});
 }
 
@@ -405,8 +415,9 @@ function tripPlaces(t){const n=t.regions.map(r=>G.reg[r]?.name||'');return n.len
 function tripsPage(){
  $('#tripsTitle').textContent='旅程';const el=$('#trips');
  if(!D.trips.length){el.innerHTML=`<div class="empty">還沒有旅程。<br>匯入掃描檔後，住家和雙北以外、日期相連的拍照日會合併成一趟。</div>`;return}
- const byY={};D.trips.forEach(t=>(byY[t.start.slice(0,4)]??=[]).push(t));
- el.innerHTML=Object.keys(byY).sort().reverse().map(y=>`<h2 style="margin:6px 4px 0">${y} · ${byY[y].length} 趟</h2>`+byY[y].map(t=>`<button type="button" class="card" data-t="${esc(t.id)}" style="padding:14px;display:flex;flex-direction:column;gap:8px;text-align:left;cursor:pointer;width:100%"><div class="row sp" style="align-items:baseline;gap:12px"><b style="font-size:16px">${esc(tripPlaces(t))}</b><span class="sub" style="flex:none">${t.days} 天</span></div><span class="sub">${fmtDay(t.start,true)}${t.end!==t.start?' – '+fmtDay(t.end):''}</span><div class="thumbs">${t.picks.slice(0,5).map(p=>thumbHTML(p)).join('')}</div></button>`).join('')).join('');
+ const lim=tripsPage.lim||40;const shown=D.trips.slice(0,lim);const byY={};shown.forEach(t=>(byY[t.start.slice(0,4)]??=[]).push(t));const totY={};D.trips.forEach(t=>{const y=t.start.slice(0,4);totY[y]=(totY[y]||0)+1});
+ el.innerHTML=Object.keys(byY).sort().reverse().map(y=>`<h2 style="margin:6px 4px 0">${y} · ${totY[y]} 趟</h2>`+byY[y].map(t=>`<button type="button" class="card" data-t="${esc(t.id)}" style="padding:14px;display:flex;flex-direction:column;gap:8px;text-align:left;cursor:pointer;width:100%"><div class="row sp" style="align-items:baseline;gap:12px"><b style="font-size:16px">${esc(tripPlaces(t))}</b><span class="sub" style="flex:none">${t.days} 天</span></div><span class="sub">${fmtDay(t.start,true)}${t.end!==t.start?' – '+fmtDay(t.end):''}</span><div class="thumbs">${t.picks.slice(0,5).map(p=>thumbHTML(p)).join('')}</div></button>`).join('')).join('')+(D.trips.length>lim?`<button type="button" class="btn" id="more">顯示更多（還有 ${D.trips.length-lim} 趟）</button>`:'');
+ hydrate(el);const mo=$('#more');if(mo)mo.onclick=()=>{tripsPage.lim=lim+40;const y=el.scrollTop;tripsPage();el.scrollTop=y};
  el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>tripDetail(b.dataset.t));
 }
 function tripDetail(id){
@@ -414,7 +425,7 @@ function tripDetail(id){
  el.innerHTML=`<button type="button" class="back" id="tbk">‹ 旅程</button><h1 style="font-size:24px">${esc(tripPlaces(t))}</h1><div class="row sub">${t.countries.map(flagImg).join('')}<span>${esc(rangeTxt(t))} · ${t.days} 天</span></div>`+
  t.dayKeys.map(k=>{const pk=t['pk_'+k];const places=[...new Set(t.byDay[k].map(p=>G.reg[p.r]?.name))].join('、');return `<div style="display:flex;flex-direction:column;gap:10px;margin-top:10px"><div class="row sp" style="align-items:baseline"><b>${fmtDay(k)}</b><span class="sub">${esc(places)}</span></div><div class="row" style="gap:8px;flex-wrap:wrap">${pk.map(p=>thumbHTML(p,1)).join('')}</div></div>`}).join('')+
  (t.dayKeys.length<t.days?`<p class="sub">中間沒有拍照的日子不另外列出。</p>`:'');
- $('#tbk').onclick=tripsPage;el.scrollTop=0;
+ $('#tbk').onclick=tripsPage;el.scrollTop=0;hydrate(el);
 }
 
 // ---------- review ----------
@@ -467,7 +478,7 @@ function settingsPage(){
  const counties=[...G.counties].sort((a,b)=>a.properties.COUNTYCODE.localeCompare(b.properties.COUNTYCODE));const hc=G.reg[S.home]?.county;
  const towns=G.towns.filter(t=>t.properties.COUNTYCODE===hc).sort((a,b)=>a.properties.TOWNCODE.localeCompare(b.properties.TOWNCODE));
  const cs=[...G.countries].sort((a,b)=>a.properties.n.localeCompare(b.properties.n,'zh-Hant'));
- const nT=Object.keys(thumbs).length,need=wantedThumbs().length,latest=photos.reduce((m,p)=>p.t>m?p.t:m,'');
+ const nT=thumbKeys.size,need=wantedThumbs().length,latest=photos.reduce((m,p)=>p.t>m?p.t:m,'');
  $('#settings').innerHTML=
  grp('地圖形式',`<div class="seg">${[['globe','地球儀'],['flat','平面地圖']].map(([v,n])=>`<button type="button" class="${S.form===v?'on':''}" data-k="form" data-v="${v}">${n}</button>`).join('')}</div>`)+
  grp('打開時的畫面',chips('open',OPENS)+(S.open==='country'?`<select class="s" id="oc" aria-label="指定國家">${cs.map(c=>`<option value="${c.properties.a3}" ${c.properties.a3===S.openCountry?'selected':''}>${esc(c.properties.n)}</option>`).join('')}</select>`:''))+
@@ -488,23 +499,30 @@ function settingsPage(){
  $('#htown').onchange=e=>{S.home=e.target.value;saveS();derive();settingsPage()};
  $('#imp').onclick=()=>$('#file').click();
  $('#cp').onclick=async()=>{const txt=wantedThumbs().join('\n');try{await navigator.clipboard.writeText(txt);toast(`已複製 ${wantedThumbs().length} 張的清單，到捷徑選「製作縮圖」`)}catch(e){toast('無法複製到剪貼簿')}};
- $('#clr').onclick=async()=>{if(await ask('確定要清除所有照片資料和縮圖嗎？設定會保留。清除後要重新匯入。')){photos=[];thumbs={};await iset('photos',photos);await iset('thumbs',thumbs);derive();settingsPage();toast('已清除')}};
+ $('#clr').onclick=async()=>{if(await ask('確定要清除所有照片資料和縮圖嗎？設定會保留。清除後要重新匯入。')){photos=[];thumbKeys.clear();thCache.clear();await iset('photos',photos);await thClear();derive();settingsPage();toast('已清除')}};
 }
 function onSettingsChanged(k){if(['form','style','grat'].includes(k)){V.level==='world'&&(V.k=1,V.x=0,V.y=0)}}
-function wantedThumbs(){const s=new Set();for(const t of D.trips)for(const p of t.picks)if(!thumbs[p.t])s.add(p.t);return [...s]}
+function wantedThumbs(){const s=new Set();for(const t of D.trips)for(const p of t.picks)if(!thumbKeys.has(tk(p.t)))s.add(p.t);return [...s]}
 
 // ---------- import ----------
 $('#file').onchange=async e=>{
  const files=[...e.target.files];e.target.value='';if(!files.length)return;toast('讀取中…');
- let addP=0,addT=0,bad=0;const seen=new Set(photos.map(p=>p.t+'|'+p.lat+'|'+p.lon));
- for(const f of files){const txt=await f.text();
-  for(const raw of txt.split(/\r?\n/)){const line=raw.trim();if(!line)continue;const a=line.split(',');const t=a[0];
-   if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(t)){bad++;continue}
-   const b64=a.find((x,i)=>i>0&&x.length>200);
-   if(b64){if(!thumbs[t])addT++;thumbs[t]=b64.trim()}
-   if(a.length>=3&&!(a.length===2)){const lat=parseFloat(a[1]),lon=parseFloat(a[2]);if(a[1]===''||isNaN(lat)||isNaN(lon)){const k=t+'||';if(!seen.has(k)){seen.add(k);photos.push({t,lat:null,lon:null,r:null});addP++}}else{const k=t+'|'+lat+'|'+lon;if(!seen.has(k)){seen.add(k);photos.push({t,lat,lon,r:locate(lon,lat)});addP++}}}
+ let addP=0,addT=0,bad=0;const newT={};const pk=(t,la,lo)=>tk(t)+'|'+(la??'')+'|'+(lo??'');const seen=new Set(photos.map(p=>pk(p.t,p.lat,p.lon)));
+ const isB64=x=>/^[A-Za-z0-9+/=]+$/.test(x);
+ for(const f of files){let txt=await f.text();txt=txt.replace(/^﻿/,'');let lastT=null;
+  for(const raw of txt.split(/\r?\n/)){const line=raw.trim();if(!line){lastT=null;continue}
+   const a=line.split(',').map(x=>x.trim());const t=a[0];
+   if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(t)){if(lastT&&isB64(line)){newT[lastT]+=line}else{bad++;lastT=null}continue}
+   lastT=null;
+   let b64=null;
+   if(a.length===2&&a[1].length>0&&isB64(a[1]))b64=a[1];
+   else b64=a.find((x,i)=>i>2&&x.length>200&&isB64(x))||null;
+   if(b64){const k=tk(t);if(!thumbKeys.has(k)&&!(k in newT))addT++;newT[k]=b64;lastT=k}
+   if(a.length>=3){const lat=parseFloat(a[1]),lon=parseFloat(a[2]);
+    if(a[1]===''||isNaN(lat)||isNaN(lon)){const k=pk(t,null,null);if(!seen.has(k)){seen.add(k);photos.push({t,lat:null,lon:null,r:null});addP++}}
+    else{const k=pk(t,lat,lon);if(!seen.has(k)){seen.add(k);photos.push({t,lat,lon,r:locate(lon,lat)});addP++}}}
   }}
- await iset('photos',photos);await iset('thumbs',thumbs);derive();refreshAll();
+ await iset('photos',photos);await thPutMany(newT);Object.keys(newT).forEach(k=>{thumbKeys.add(k);thCache.delete(k)});derive();refreshAll();
  toast(`新增照片 ${addP} 張、縮圖 ${addT} 張${bad?`，略過 ${bad} 行`:''}`);
 };
 
@@ -526,7 +544,8 @@ function openStart(){
 // ---------- boot ----------
 (async()=>{
  if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
- try{await idb();const s=await iget('settings');if(s)S={...DEF,...s};photos=(await iget('photos'))||[];thumbs=(await iget('thumbs'))||{};
+ try{await idb();const s=await iget('settings');if(s)S={...DEF,...s};photos=(await iget('photos'))||[];{const old=await iget('thumbs');if(old&&typeof old==='object'){const o={};for(const k of Object.keys(old))o[tk(k)]=old[k];await thPutMany(o);await iset('thumbs',null)}}
+  thumbKeys=new Set(await thKeys());
   applyPal();await loadGeo();await loadFlags();
   // re-locate photos if the map data was missing a region before
   let changed=false;for(const p of photos)if(p.lat!=null&&!p.r){p.r=locate(p.lon,p.lat);if(p.r)changed=true}if(changed)iset('photos',photos);
