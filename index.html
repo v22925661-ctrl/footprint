@@ -183,6 +183,8 @@ const WD='日一二三四五六';const BATCH=60;
 const $=s=>document.querySelector(s);
 const cleanT=t=>{const m=String(t).match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/);let s=m?m[0]:String(t).trim();return s.replace(/([+-]\d{2})(\d{2})$/,'$1:$2')};
 const tk=t=>{const ms=Date.parse(cleanT(t));return isNaN(ms)?String(t).trim():String(ms)};
+const mk=t=>{const v=Number(tk(t));return isNaN(v)?'':String(Math.floor(v/60000)*60000)};
+const thK=t=>{const k=tk(t);if(thumbKeys.has(k))return k;const m=mk(t);return m&&thumbKeys.has(m)?m:null};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let S={...DEF}, photos=[], thumbKeys=new Set(), G={};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
@@ -403,7 +405,7 @@ function regionList(){
  el.innerHTML=ids.map(id=>{const n=(D.tripsOf.get(id)||[]).length;return `<button type="button" class="ritem" data-r="${esc(id)}"><span>${esc(G.reg[id].short||G.reg[id].name)}${id===S.home?'（住家）':''}</span><span class="sub">${n?n+' 趟':(D.visited.get(id)?.dates.size||0)+' 天有拍照'}</span></button>`}).join('');
  el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>openSheet(b.dataset.r));
 }
-function thumbHTML(p,big){const k=tk(p.t);const st=big?'width:calc(50% - 4px);height:128px':'';return thumbKeys.has(k)?`<img class="ph" style="${st}" alt="" data-tk="${esc(k)}">`:`<span class="ph" style="${st}">未匯入</span>`}
+function thumbHTML(p,big){const k=thK(p.t);const st=big?'width:calc(50% - 4px);height:128px':'';return k?`<img class="ph" style="${st}" alt="" data-tk="${esc(k)}">`:`<span class="ph" style="${st}">未匯入</span>`}
 function openSheet(rid){
  const v=D.visited.get(rid),ts=D.tripsOf.get(rid)||[];const r=G.reg[rid];
  const first=v?v.first.slice(0,10):null;
@@ -500,7 +502,7 @@ function replayStep(i){R.i=Math.max(0,Math.min(R.list.length-1,i));R.el=0;R.last
  R.proj=d3.geoMercator().rotate([-d3.geoCentroid({type:'MultiPoint',coordinates:R.pts})[0],0]).fitExtent([[40,top],[w-40,Math.max(top+120,h-bot)]],fc);
  if(R.proj.scale()>3000){R.proj.scale(3000);const pc=R.proj(d3.geoCentroid({type:'MultiPoint',coordinates:R.pts})),tr=R.proj.translate();R.proj.translate([tr[0]+w/2-pc[0],tr[1]+(top+h-bot)/2-pc[1]])}
  R.seg=[];let tt=0;for(let k=0;k<R.pts.length-1;k++){const d=k?SEGN:SEG1;R.seg.push([tt,d]);tt+=d}
- R.photos=t.picks.map(p=>tk(p.t)).filter(k=>thumbKeys.has(k));R.pi=-1;
+ R.photos=t.picks.map(p=>thK(p.t)).filter(Boolean);R.pi=-1;
  R.total=tt+Math.max(2200,Math.min(7000,R.photos.length*1400));
  const ph=$('#rphoto');ph.style.display='none';ph.removeAttribute('src');
  R.photos.forEach(k=>{if(!thCache.has(k))thGet(k).then(b=>{if(b)thCache.set(k,b)})});
@@ -565,14 +567,14 @@ function settingsPage(){
  $('#cadd').onclick=()=>{const v=$('#ctown').value;S.circle=S.circle||[];if(!S.circle.includes(v)){S.circle.push(v);saveS();derive();toast(`已加入生活圈：${circName(v)}`)}settingsPage()};
  el.querySelectorAll('[data-rmc]').forEach(b=>b.onclick=()=>{S.circle=(S.circle||[]).filter(x=>x!==b.dataset.rmc);saveS();derive();settingsPage()});
  $('#imp').onclick=()=>$('#file').click();
- const cpb=$('#cp');if(cpb)cpb.onclick=async()=>{const W=wantedThumbs(),L=W.slice(0,BATCH);try{await navigator.clipboard.writeText(L.join('\n'));const picks=new Set();for(const t of D.trips)for(const p of t.picks)picks.add(tk(p.t));const tot=[...picks].filter(k=>thumbKeys.has(k)).length+W.length;const M=Math.ceil(tot/BATCH);S.pend={k:M-Math.ceil(W.length/BATCH)+1,need:W.length};saveS();settingsPage();toast(`已複製第 ${S.pend.k} 批（${L.length} 張），請執行「足跡縮圖」捷徑`)}catch(e){toast('無法複製到剪貼簿')}};
+ const cpb=$('#cp');if(cpb)cpb.onclick=async()=>{const W=wantedThumbs(),L=W.slice(0,BATCH);try{await navigator.clipboard.writeText(L.join('\n'));const tot=pickHave()[0]+W.length;const M=Math.ceil(tot/BATCH);S.pend={k:M-Math.ceil(W.length/BATCH)+1,need:W.length};saveS();settingsPage();toast(`已複製第 ${S.pend.k} 批（${L.length} 張），請執行「足跡縮圖」捷徑`)}catch(e){toast('無法複製到剪貼簿')}};
  $('#clr').onclick=async()=>{if(await ask('確定要清除所有照片資料和縮圖嗎？設定會保留。清除後要重新匯入。')){photos=[];thumbKeys.clear();thCache.clear();await iset('photos',photos);await thClear();derive();settingsPage();toast('已清除')}};
 }
 function onSettingsChanged(k){if(['form','style','grat'].includes(k)){V.level==='world'&&(V.k=1,V.x=0,V.y=0)}}
-function pickHave(){const picks=new Set();for(const t of D.trips)for(const p of t.picks)picks.add(tk(p.t));return [[...picks].filter(k=>thumbKeys.has(k)).length,picks.size]}
+function pickHave(){const picks=new Map();for(const t of D.trips)for(const p of t.picks)picks.set(tk(p.t),p.t);return [[...picks.values()].filter(t=>thK(t)).length,picks.size]}
 function thumbGroup(grp,need){
  const picks=new Set();for(const t of D.trips)for(const p of t.picks)picks.add(tk(p.t));
- const have=[...picks].filter(k=>thumbKeys.has(k)).length,tot=have+need;
+ const [have]=pickHave(),tot=have+need;
  if(!tot)return '';
  const M=Math.ceil(tot/BATCH),left=Math.ceil(need/BATCH),k=M-left+1,n=Math.min(BATCH,need);
  const pend=S.pend&&S.pend.need===need&&S.pend.k===k;
@@ -583,7 +585,7 @@ function thumbGroup(grp,need){
  else body+=`<button type="button" class="btn pri" id="cp">複製第 ${k} 批清單（${n} 張）</button><span class="sub" style="font-size:12px">共 ${M} 批，每批最多 ${BATCH} 張。</span>`;
  return grp('旅程照片（縮圖）',body);
 }
-function wantedThumbs(){const s=new Set();for(const t of D.trips)for(const p of t.picks)if(!thumbKeys.has(tk(p.t)))s.add(p.t);return [...s]}
+function wantedThumbs(){const s=new Set();for(const t of D.trips)for(const p of t.picks)if(!thK(p.t))s.add(p.t);return [...s]}
 
 // ---------- import ----------
 $('#file').onchange=async e=>{
