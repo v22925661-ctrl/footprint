@@ -181,7 +181,8 @@ const UNIT={TWN:'鄉鎮市區',JPN:'都道府縣',USA:'州',CHN:'省級行政區
 const DEF={form:'flat',open:'eastasia',openCountry:'JPN',style:'glow',grat:false,pal:'neon',stat:'big3',badges:true,home:'TW:65000130',circle:['TW:65000130'],tripNames:{},hiddenTrips:[],lastView:null};
 const WD='日一二三四五六';
 const $=s=>document.querySelector(s);
-const tk=t=>{const ms=Date.parse(t);return isNaN(ms)?t:String(ms)};
+const cleanT=t=>{const m=String(t).match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/);let s=m?m[0]:String(t).trim();return s.replace(/([+-]\d{2})(\d{2})$/,'$1:$2')};
+const tk=t=>{const ms=Date.parse(cleanT(t));return isNaN(ms)?String(t).trim():String(ms)};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let S={...DEF}, photos=[], thumbKeys=new Set(), G={};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
@@ -197,6 +198,7 @@ const memTh=new Map();
 function thPutMany(obj){return new Promise(res=>{const ks=Object.keys(obj);if(!db){ks.forEach(k=>memTh.set(k,obj[k]));return res()}try{const t=db.transaction('th','readwrite');const st=t.objectStore('th');ks.forEach(k=>st.put(obj[k],k));t.oncomplete=()=>res();t.onerror=()=>res()}catch(e){res()}})}
 function thGet(k){return new Promise(res=>{if(!db)return res(memTh.get(k));try{const r=db.transaction('th').objectStore('th').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(undefined)}catch(e){res(undefined)}})}
 function thKeys(){return new Promise(res=>{if(!db)return res([...memTh.keys()]);try{const r=db.transaction('th').objectStore('th').getAllKeys();r.onsuccess=()=>res(r.result);r.onerror=()=>res([])}catch(e){res([])}})}
+function thDel(k){return new Promise(res=>{if(!db){memTh.delete(k);return res()}try{const t=db.transaction('th','readwrite');t.objectStore('th').delete(k);t.oncomplete=()=>res();t.onerror=()=>res()}catch(e){res()}})}
 function thClear(){return new Promise(res=>{memTh.clear();if(!db)return res();try{const t=db.transaction('th','readwrite');t.objectStore('th').clear();t.oncomplete=()=>res();t.onerror=()=>res()}catch(e){res()}})}
 const thCache=new Map();
 const thObs=('IntersectionObserver' in window)?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){thObs.unobserve(e.target);loadThumb(e.target)}},{rootMargin:'300px'}):null;
@@ -444,7 +446,7 @@ function tripsPage(){
  el.querySelectorAll('[data-f2]').forEach(b=>b.onclick=()=>{F.min2=!F.min2;upd()});
  $('#sortb').onclick=()=>{const m=$('#sortm');const o=m.style.display==='none';m.style.display=o?'flex':'none';$('#sortb').setAttribute('aria-expanded',o)};
  el.querySelectorAll('[data-so]').forEach(b=>b.onclick=()=>{F.sort=b.dataset.so;upd()});
- const act=el.querySelector('[data-fp].on');if(act&&act.scrollIntoView)act.scrollIntoView({block:'nearest',inline:'center'});
+ el.querySelectorAll('.badges').forEach(row=>{const a=row.querySelector('.chip.on');if(a)row.scrollLeft=Math.max(0,a.offsetLeft-row.offsetLeft-(row.clientWidth-a.offsetWidth)/2)});
  el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>tripDetail(b.dataset.t));
 }
 function tripDetail(id){
@@ -575,7 +577,7 @@ $('#file').onchange=async e=>{
  const isB64=x=>/^[A-Za-z0-9+/=]+$/.test(x);
  for(const f of files){let txt=await f.text();txt=txt.replace(/^﻿/,'');let lastT=null;
   for(const raw of txt.split(/\r?\n/)){const line=raw.trim();if(!line){lastT=null;continue}
-   const a=line.split(',').map(x=>x.trim());const t=a[0];
+   const a=line.split(',').map(x=>x.trim());const t=cleanT(a[0]);
    if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(t)){if(lastT&&isB64(line)){newT[lastT]+=line}else{bad++;lastT=null}continue}
    lastT=null;
    let b64=null;
@@ -593,7 +595,7 @@ $('#file').onchange=async e=>{
 // ---------- navigation ----------
 let curPage='map';
 function go(p){curPage=p;document.querySelectorAll('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
- if(p==='map'){mapHeader();regionList();requestAnimationFrame(render)}if(p==='trips')tripsPage();if(p==='review')reviewPage();if(p==='set')settingsPage()}
+ if(p==='map'){mapHeader();regionList();requestAnimationFrame(render)}if(p==='trips'){tripsPage();$('#trips').scrollTop=0}if(p==='review')reviewPage();if(p==='set')settingsPage()}
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.p)};
 function refreshAll(){go(curPage)}
 window.addEventListener('resize',()=>{if(curPage==='map')render()});
@@ -610,6 +612,8 @@ function openStart(){
  if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
  try{await idb();const s=await iget('settings');if(s)S={...DEF,...s};photos=(await iget('photos'))||[];{const old=await iget('thumbs');if(old&&typeof old==='object'){const o={};for(const k of Object.keys(old))o[tk(k)]=old[k];await thPutMany(o);await iset('thumbs',null)}}
   thumbKeys=new Set(await thKeys());
+  for(const k of [...thumbKeys]){const nk=tk(k);if(nk!==k){const v=await thGet(k);if(v){await thPutMany({[nk]:v});thumbKeys.add(nk)}await thDel(k);thumbKeys.delete(k)}}
+  {let ch=false;for(const p of photos){const c=cleanT(p.t);if(c!==p.t){p.t=c;ch=true}}if(ch)await iset('photos',photos)}
   applyPal();await loadGeo();await loadFlags();
   // re-locate photos if the map data was missing a region before
   let changed=false;for(const p of photos)if(p.lat!=null&&!p.r){p.r=locate(p.lon,p.lat);if(p.r)changed=true}if(changed)iset('photos',photos);
